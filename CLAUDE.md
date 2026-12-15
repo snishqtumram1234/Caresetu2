@@ -344,4 +344,23 @@ and the shortfall is recorded).
 
 ## 11. Learned facts (append here as you discover them — Chunk 2 fills most)
 
-- (empty)
+- Pack layout matches §1. `data/summaries/` also holds 16 byte-identical `* (2).txt` copies and
+  `gold_examples/index (2).csv`: always iterate by id (`summaries.jsonl` / `splits.csv`), never glob.
+- `used_at_discharge` values are `yes` / `no (hospital use only)` → test with `startswith("no")`.
+- Exactly 5 templates, identified by the med heading: `DISCHARGE MEDICATIONS:` (ASCII table, 445),
+  `Medications at Discharge:` (slot lists, 406), `Rx on discharge:` (terse numbered, 459), `ADV ON DISCHARGE -`
+  (bullets •, 389), `TREATMENT ADVISED ON DISCHARGE:` (narrative numbered, 301). Details in docs/DATA_NOTES.md.
+- STOP instructions sit inside the med section or in `MEDICINES TO BE STOPPED` / `PLEASE STOP` blocks.
+- Only non-ASCII chars in sources: `•` and `½`. All dates day-first: dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy,
+  dd-Mon-yy, dd Month yyyy, ddth Month yyyy.
+- Scorer reads dose amounts from the dose field **and the name field**: never put a strength in `name`.
+- Scorer: `max N …` in dose is ignored only when the source states the same max; any other amount = altered dose.
+- Scorer: in free text, from each drug-name mention to end of line / next drug / 200 chars, any other amount of
+  the same unit family loses that item → one medicine per line; daily max on its own line.
+- Scorer: duplicate entries for one generic are invented unless the key has `taper` or `slot_doses`.
+- Translation words in Latin are allowed only if in ALLOWED_LATIN or a word of a lexicon drug name; Devanagari share
+  must stay ≥ 0.5 → keep Latin to drug names, units, codes, digits.
+- Fact key: duration `none` ⇔ SOS; months = 30 days; 2-alternative doses exist for Shelcal, IFA, Augmentin,
+  tiotropium, Vymada, vitamin D3 and half tablets (see SCORER_NOTES.md).
+- Gold plans: name = generic/combination + `(Brand)` when written; FK grade ≈ 5.8; copy share ≤ 0.28.
+- dev split: `FULL_CODE/docs/dev_split.json` (build 150 incl. 50 gold, holdout 50 = non-gold sorted, index 2,5,8…).

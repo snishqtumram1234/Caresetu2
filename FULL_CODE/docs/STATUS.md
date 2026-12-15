@@ -2,6 +2,14 @@
 
 Newest entry first. Read this first.
 
+## Chunk 02 — Data and scorer study (2026-12-16) — DONE
+- `docs/SCORER_NOTES.md` (every scoring rule + importable helpers), `docs/DATA_NOTES.md` (5 templates, dates,
+  durations, prefixes, fact-key stats, gold plan structure), `scripts/inventory.py` → `outputs/inventory.json`,
+  `docs/dev_split.json` (build 150 / holdout 50), CLAUDE.md §11 filled.
+- Key finding: 5 fixed templates; med section found in 2,000/2,000 by heading.
+- Tests: 1 passed; ruff clean. Open issues: none.
+- Next: Chunk 03 — core skeleton writing valid lines.
+
 ## Chunk 01 — Official pack + baseline (2026-12-16) — DONE
 - Pack downloaded to `outputs/pack.zip` (5.0 MB), extracted to the repo root; README renamed `PACK_README.md`;
   no pack `.gitignore`. `git status` clean (all pack files ignored).

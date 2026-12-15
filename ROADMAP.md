@@ -50,7 +50,7 @@ Score targets used below:
 save it as outputs/pack.zip, then restart") and STOP the session after updating STATUS.md —
 every later chunk needs the pack.
 
-### [ ] Chunk 02 — Study the data and the scorer (no pipeline code)
+### [x] Chunk 02 — Study the data and the scorer (no pipeline code)
 **Goal:** know exactly what we are graded on and what the summaries look like.
 **Steps:**
 1. Read `evaluate.py` completely. Write `docs/SCORER_NOTES.md`: every function used for
