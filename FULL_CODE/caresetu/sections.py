@@ -135,7 +135,7 @@ def split_sections(text: str) -> Sections:
     return sec
 
 
-# ----------------------------------------------------------------------------------------------- header fields
+# ---------------------------------------------------------------- header fields
 
 _DOA_RE = re.compile(r"(?:\bDOA\b|Admitted on|Date of admission)\s*[:\-]\s*(.+?)(?=\s{2,}|\s\||$)", re.I)
 _DOD_RE = re.compile(r"(?:\bDOD\b|Discharged on|Date of discharge)\s*[:\-]\s*(.+?)(?=\s{2,}|\s\||$)", re.I)
