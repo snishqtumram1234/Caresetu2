@@ -2,6 +2,14 @@
 
 Newest entry first. Read this first.
 
+## Chunk 01 — Official pack + baseline (2026-12-16) — DONE
+- Pack downloaded to `outputs/pack.zip` (5.0 MB), extracted to the repo root; README renamed `PACK_README.md`;
+  no pack `.gitignore`. `git status` clean (all pack files ignored).
+- Baseline dev PRIMARY **0.5198** (expected ≈ 0.52). Gold 50: every scored line 1.0 (official overall 0.25 = 150 missing).
+- Data quirk: 16 duplicate `* (2).txt` summaries in the zip — iterate by id. See DATA_NOTES.md.
+- Tests: 1 passed; ruff clean. Open issues: none.
+- Next: Chunk 02 — study the data and the scorer.
+
 ## Chunk 00 — Bootstrap the repo (2026-12-16) — DONE
 - Done: skeleton per CLAUDE.md §5 (`FULL_CODE/caresetu` modules with docstrings only, `scripts/`,
   `app/`, `tests/`, `docs/`), `.gitignore`, `requirements.txt`, `pyproject.toml`, smoke test,

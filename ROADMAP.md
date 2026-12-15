@@ -28,7 +28,7 @@ Score targets used below:
 **Done when:** pytest + ruff pass; `git log` shows the commit.
 **Fallback:** if `.venv` creation fails, use the system Python and note it.
 
-### [ ] Chunk 01 — Get the official pack and run the baseline
+### [x] Chunk 01 — Get the official pack and run the baseline
 **Goal:** official files at the repo root (official paths), baseline score reproduced.
 **Steps:**
 1. Download the pack ZIP (URL in CLAUDE.md §1) with `urllib.request` to `outputs/pack.zip`
