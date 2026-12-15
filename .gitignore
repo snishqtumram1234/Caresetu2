@@ -1,0 +1,21 @@
+# local / generated
+data/
+models/
+outputs/
+.env
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# official pack files at the repo root (read-only, never committed)
+/evaluate.py
+/baseline/
+/sample_submission.jsonl
+/PACK_README.md
+/score.json
+/dev_predictions.jsonl
+
+# user-only setup note (not part of the submission)
+/START_HERE.md

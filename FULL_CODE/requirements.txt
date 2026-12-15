@@ -1,0 +1,10 @@
+pandas
+numpy
+textstat
+fastapi
+uvicorn
+jinja2
+python-multipart
+pytest
+ruff
+httpx
