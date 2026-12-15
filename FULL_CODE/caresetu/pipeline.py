@@ -8,14 +8,28 @@ from datetime import datetime
 from . import config
 from .care_plan import build_line
 from .models import Flag, Plan, Result
+from .normalize import normalize
 from .readability import fk_grade
+from .sections import Sections, header_fields, split_sections
 from .writer_en import write_en
 from .writer_hi import write_hi
 
 
-def _parse(summary_id: str, text: str, plan: Plan) -> dict:
-    """Fill `plan` in place; return the accounting report."""
-    return {"alarms": []}
+def _parse(text: str, plan: Plan, state: dict) -> dict:
+    """Fill `plan` in place (normalised text and sections go into `state`); return the accounting report."""
+    norm = normalize(text)
+    state["text"] = norm
+    sec = split_sections(norm)
+    state["sections"] = sec
+    plan.template = sec.template
+    hf = header_fields(sec.header)
+    plan.patient_name, plan.age, plan.sex = hf["name"], hf["age"], hf["sex"]
+    plan.doa, plan.dod, plan.department = hf["doa"], hf["dod"], hf["department"]
+    plan.diagnosis = [ln.text.strip(" -•*") for ln in sec.get("diagnosis")]
+    alarms = []
+    if not sec.get("medications") and "medications" not in sec.headings:
+        alarms.append({"type": "no_medication_section", "detail": "no discharge-medications heading found"})
+    return {"alarms": alarms}
 
 
 def _log_error(summary_id: str, exc: BaseException) -> None:
@@ -33,9 +47,10 @@ def process(summary_id: str, text: str) -> Result:
     from whatever was parsed, and the error is logged to outputs/errors.log."""
     plan = Plan(summary_id=summary_id)
     accounting: dict = {"alarms": []}
+    state: dict = {"text": text or "", "sections": Sections()}
     error = None
     try:
-        accounting = _parse(summary_id, text, plan)
+        accounting = _parse(text or "", plan, state)
     except Exception as exc:  # noqa: BLE001 - never raise
         _log_error(summary_id, exc)
         error = f"{type(exc).__name__}: {exc}"
@@ -61,4 +76,6 @@ def process(summary_id: str, text: str) -> Result:
         flags=list(plan.flags),
         accounting=accounting,
         error=error,
+        text=state["text"],
+        sections=state["sections"],
     )

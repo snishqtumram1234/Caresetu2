@@ -102,3 +102,5 @@ class Result:
     flags: list[Flag] = field(default_factory=list)
     accounting: dict = field(default_factory=dict)
     error: str | None = None
+    text: str = ""  # the normalised source text (line numbers refer to it)
+    sections: object | None = None  # caresetu.sections.Sections

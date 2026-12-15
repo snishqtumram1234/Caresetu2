@@ -87,7 +87,7 @@ every later chunk needs the pack.
 5. `selfcheck.py`: format validation using evaluate.py's validator (or a faithful re-implementation).
 **Done when:** test + dev files are format-valid (evaluate.py exits 0 on dev); tests pass.
 
-### [ ] Chunk 04 — Normalize + sections
+### [x] Chunk 04 — Normalize + sections
 **Goal:** every summary split into its parts.
 **Steps:**
 1. `normalize.py` (dashes, spaces, line endings; keep ½, ¼, slot patterns, units).
