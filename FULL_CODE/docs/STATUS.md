@@ -2,6 +2,16 @@
 
 Newest entry first. Read this first.
 
+## Chunk 04 — Normalize + sections (2026-12-16) — DONE
+- `normalize.py` (line endings, spaces, dashes, quotes, bullets; keeps ½ / slots / indentation), `sections.py`
+  (heading table for the 5 styles, inline headings, advice sub-headings, footer, header fields: name, age, sex,
+  DOA, DOD, department), `dates.py` (day-first dates → ISO; used for DOA/DOD now, extended in Chunk 07),
+  `scripts/check_all.py`.
+- check_all on 2,000: 0 crashes; medications / advice / warning signs / follow-up / diagnosis / course sections
+  found in **2,000/2,000**; header fields found in 2,000/2,000; DOA/DOD = fact key in 200/200 dev.
+- Tests: 69 passed; ruff clean. Open issues: none.
+- Next: Chunk 05 — find medicines + accounting.
+
 ## Chunk 03 — Core skeleton (2026-12-16) — DONE
 - `config.py`, `models.py`, `reference.py` (brand/alias/generic/component index, whole-word finder), never-raise
   `pipeline.process()`, placeholder `care_plan`/writers, `readability.fk_grade`, `selfcheck.format_errors`
