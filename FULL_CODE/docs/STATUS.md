@@ -2,6 +2,20 @@
 
 Newest entry first. Read this first.
 
+## Chunk 06 — Read the fields (2026-12-16) — DONE (fix rounds used: 2 of 8)
+- `fields.py`: dose (mg/mcg/IU/units/ml, brand numbers via reference units, half tablets, puffs/drops/tablets,
+  split insulin as `12-0-6 U` or per meal), frequency code + slot pattern (codes, slots, narrative, SOS, weekly,
+  time-of-day words), timing (fact-key vocabulary), duration (x N/7 /52 /12, days/weeks/months/years, lifelong,
+  till review; none for SOS), tapers (one line or table 'then' rows), SOS indication, daily max, extra
+  instructions, route. Review flags when a field cannot be read.
+- build-150: dose_value, dose_unit, dose_quantity, slot_doses, frequency_code, slot_pattern, timing,
+  duration_type, duration_days, is_sos, taper all **697/697 (100%)**; strength 693/697 (the 4 misses are the
+  Vymada `24/26 mg` label the key derives from the brand, not written in the line; strength is not scored).
+  holdout-50: every field 198/198.
+- SOS indication / timing as written: 895/895 dev. All 2,000: 0 review flags, 0 crashes, 0 alarms.
+- Tests: 163 passed; ruff clean.
+- Next: Chunk 07 — dates, follow-ups and advice.
+
 ## Chunk 05 — Find medicines + accounting (2026-12-16) — DONE (fix rounds used: 1 of 6)
 - `find_meds.py`: classifies every med-section / STOP-block line (medicine · stop · continue_previous ·
   taper_step · nonmed); medicine = first reference drug named on the line; name/brand as written;

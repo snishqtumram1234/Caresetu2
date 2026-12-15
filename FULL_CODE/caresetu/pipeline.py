@@ -5,7 +5,7 @@ from __future__ import annotations
 import traceback
 from datetime import datetime
 
-from . import config, reference
+from . import config, fields, reference
 from .accounting import account
 from .care_plan import build_line
 from .find_meds import build_medicine, build_stop, classify
@@ -52,6 +52,14 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
             plan.continue_previous = (
                 ml.text if plan.continue_previous is None else plan.continue_previous + " " + ml.text
             )
+    for med, ml, steps in entries:
+        if ml.cells:
+            parsed = fields.parse_table_row(ml.cells, med.generic, [s.cells for s in steps])
+        else:
+            rest = ml.text[len(med.name_as_written) :] if ml.text.startswith(med.name_as_written) else ml.text
+            parsed = fields.parse_list_line(rest, med.generic, med.name_as_written)
+        fields.apply(med, parsed)
+        plan.flags.extend(med.flags)
     plan.medicines = [e[0] for e in entries]
     state["entries"] = entries
     state["med_lines"] = med_lines

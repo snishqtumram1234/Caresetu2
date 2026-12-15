@@ -113,7 +113,7 @@ tests pass.
 **Done when:** build-150: medicine lists and stop lists match the key exactly in 150/150;
 holdout overall match rate recorded; all-2,000 alarms listed. **Fix-round cap: 6.**
 
-### [ ] Chunk 06 — Read the fields
+### [x] Chunk 06 — Read the fields
 **Goal:** dose, frequency, timing, duration, taper, split insulin, SOS — exactly like the key.
 **Steps:**
 1. `fields.py`: dose_value/unit/strength/quantity (brand numbers → strength,

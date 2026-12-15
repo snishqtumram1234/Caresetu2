@@ -12,3 +12,6 @@
 | 2026-12-16 | 05 | The medicine of a line is the reference drug named first on it | Later names on the same line are instructions ('keep 4 h apart from calcium / iron', 'switched to Ticagrelor'); matches the key on 895/895 dev medicines. |
 | 2026-12-16 | 05 | Name lookup priority: generic > brand > alias > combination component | 'Vitamin D3' alone is cholecalciferol (alias), not a component of the calcium + D3 combination. |
 | 2026-12-16 | 05 | A ratio label right before a bracket ('Insulin 30/70 (Human Mixtard 30)') is part of the product name | Otherwise the dose would be read as starting at '30/70' and the brand would be missed. |
+| 2026-12-16 | 06 | Insulin doses written in IU are stored as `units` | Same scorer unit family; the fact key writes `units` for insulin and keeps `IU` for vitamin D3. |
+| 2026-12-16 | 06 | A bare number after a brand ('T. Pan 40') takes the unit of the matching reference strength (else the first reference strength's unit) | README: brand numbers hide the unit; Thyronorm 50 is mcg, Pan 40 is mg. |
+| 2026-12-16 | 06 | Vymada strength label `24/26 mg` not inferred | Not written in the line and not scored; we never add a number the line does not hold. |
