@@ -1,4 +1,5 @@
 """Make the caresetu package importable when pytest runs from the repo root."""
+
 import sys
 from pathlib import Path
 

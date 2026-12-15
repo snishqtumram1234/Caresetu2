@@ -74,7 +74,7 @@ every later chunk needs the pack.
 
 ## Phase B — The core engine
 
-### [ ] Chunk 03 — Core skeleton that writes valid lines
+### [x] Chunk 03 — Core skeleton that writes valid lines
 **Goal:** end-to-end pipeline producing format-valid lines for every summary (mostly empty).
 **Steps:**
 1. `config.py`, `models.py`, `reference.py` (load both CSVs; brand/alias/generic index; tests).

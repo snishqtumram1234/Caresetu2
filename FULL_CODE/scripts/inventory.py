@@ -71,7 +71,7 @@ def med_section(text: str) -> tuple[str | None, list[str]]:
         for h in MED_HEADINGS:
             if ln.strip().startswith(h):
                 body = []
-                for ln2 in lines[i + 1:]:
+                for ln2 in lines[i + 1 :]:
                     if not ln2.strip():
                         if body:
                             # a blank line may separate the STOP block; keep going while lines look like meds

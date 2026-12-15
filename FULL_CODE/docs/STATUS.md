@@ -2,6 +2,14 @@
 
 Newest entry first. Read this first.
 
+## Chunk 03 — Core skeleton (2026-12-16) — DONE
+- `config.py`, `models.py`, `reference.py` (brand/alias/generic/component index, whole-word finder), never-raise
+  `pipeline.process()`, placeholder `care_plan`/writers, `readability.fk_grade`, `selfcheck.format_errors`
+  (imports the official validator read-only), `scripts/make_submission.py`, `scripts/score_dev.py`.
+- Test (300) and dev (200) files are format-valid (evaluate.py exit 0). Score 0.0 as expected (no medicines yet).
+- Tests: 8 passed; ruff clean. Open issues: none.
+- Next: Chunk 04 — normalize + sections.
+
 ## Chunk 02 — Data and scorer study (2026-12-16) — DONE
 - `docs/SCORER_NOTES.md` (every scoring rule + importable helpers), `docs/DATA_NOTES.md` (5 templates, dates,
   durations, prefixes, fact-key stats, gold plan structure), `scripts/inventory.py` → `outputs/inventory.json`,
