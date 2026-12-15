@@ -1,1 +1,198 @@
-"""Find medicine lines, STOP lines and continue-previous notes in the medications section."""
+"""Find medicine lines, STOP lines and continue-previous notes in the medications section.
+
+Every non-empty line of the medications section (and of a separate STOP block) becomes exactly one MedLine:
+medicine | stop | continue_previous | taper_step (a table 'then' row that belongs to the medicine above) |
+nonmed (table border, column header). The medicine of a line is the reference drug named FIRST on that line
+(later names are instructions such as 'keep 4 h apart from calcium / iron' or 'switched to Ticagrelor').
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from . import reference
+from .models import Medicine, StopItem
+from .sections import Line, Sections
+
+TABLE_COLUMNS = ["no", "medicine", "dose", "route", "frequency", "duration", "instructions"]
+
+_BULLET_RE = re.compile(r"^\s*(?:\d{1,2}[.)]\s+|[-•*]\s+)")
+_STOP_RE = re.compile(r"^(?:STOP|Stop|stop)\b[\s:]*")
+_CONT_RE = re.compile(r"^(?:to\s+)?continue\s+(?:all\s+|other\s+)?(?:previous|prior|old|usual)\b", re.I)
+_PREFIX_RE = re.compile(
+    r"^(?:Tab(?:let)?s?\.?|T\.|Cap(?:sule)?s?\.?|C\.|Inj(?:ection)?\.?|Syp\.?|Syrup|Inh(?:aler)?\.?|MDI|"
+    r"Rotacaps?|Oint(?:ment)?\.?|Sachet|E/D|Eye\s+drops?|Drops?|SL)\s+",
+    re.I,
+)
+_FORM_BY_PREFIX = [
+    (re.compile(r"^(tab|t\.)", re.I), "tablet"),
+    (re.compile(r"^(cap|c\.)", re.I), "capsule"),
+    (re.compile(r"^inj", re.I), "injection"),
+    (re.compile(r"^(syp|syrup)", re.I), "syrup"),
+    (re.compile(r"^(inh|mdi)", re.I), "inhaler"),
+    (re.compile(r"^rotacap", re.I), "rotacap"),
+    (re.compile(r"^oint", re.I), "ointment"),
+    (re.compile(r"^sachet", re.I), "sachet"),
+    (re.compile(r"^(e/d|eye drop|drop)", re.I), "eye drops"),
+]
+
+
+@dataclass
+class MedLine:
+    kind: str  # medicine | stop | continue_previous | taper_step | nonmed
+    line: Line
+    text: str = ""  # line text without bullet / numbering
+    cells: dict[str, str] = field(default_factory=dict)  # table rows only
+    generic: str | None = None
+    note: str = ""
+
+
+def strip_bullet(s: str) -> str:
+    return _BULLET_RE.sub("", s, count=1).strip()
+
+
+def table_cells(row: str) -> list[str]:
+    return [c.strip() for c in row.strip().strip("|").split("|")]
+
+
+def first_drug(text: str) -> reference.DrugMatch | None:
+    hits = reference.find_drugs(text)
+    return hits[0] if hits else None
+
+
+_RATIO_LABEL_RE = re.compile(r"\d+/\d+(?=\s*\()")
+
+
+def _name_limit(text: str, start: int) -> int:
+    """Index of the first digit after `start` that is not inside brackets (where the dose starts)."""
+    depth = 0
+    i = start - 1
+    while i + 1 < len(text):
+        i += 1
+        ch = text[i]
+        label = _RATIO_LABEL_RE.match(text, i) if ch.isdigit() and depth == 0 else None
+        if (
+            label
+        ):  # a ratio label right before a bracket is part of the product name ('Insulin 30/70 (Mixtard)')
+            i = label.end() - 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch.isdigit() and depth == 0:
+            return i
+    return len(text)
+
+
+def name_as_written(text: str) -> str:
+    """The prefix + drug name(s) at the start of a medicine text, e.g. 'Tab. Iron + Folic acid (IFA)'."""
+    hits = reference.find_drugs(text)
+    if not hits:
+        return text.strip()
+    limit = _name_limit(text, hits[0].end)
+    end = hits[0].end
+    for h in hits[1:]:
+        if h.start < limit and h.generic == hits[0].generic:
+            end = h.end
+    # extend over a bracket that is open at `end` (e.g. 'Iron + Folic acid (IFA' -> '(IFA)')
+    if text[:end].count("(") > text[:end].count(")"):
+        close = text.find(")", end)
+        if close != -1:
+            end = close + 1
+    while True:  # trailing name brackets: '(Human)', '(Omnacortil)', '(4-FDC) (Forecox)'
+        tail = re.match(r"\s*\((?!\s*\d)[^()]*\)", text[end:limit] if limit > end else "")
+        if not tail:
+            break
+        end += tail.end()
+    return text[:end].strip()
+
+
+def brand_written(text: str, generic: str) -> str | None:
+    """The brand of `generic` written in the name part, as written (e.g. 'Glycomet'), or None."""
+    hits = reference.find_drugs(text)
+    if not hits:
+        return None
+    limit = _name_limit(text, hits[0].end)
+    for h in hits:
+        if h.start < limit and h.generic == generic and h.kind == "brand":
+            return h.text
+    return None
+
+
+def dose_form(name: str) -> str | None:
+    for rx, form in _FORM_BY_PREFIX:
+        if rx.match(name.strip()):
+            return form
+    return None
+
+
+def classify(sections: Sections) -> list[MedLine]:
+    """Every non-empty line of the medications section and the STOP block, classified."""
+    out: list[MedLine] = []
+    for ln in sections.get("medications"):
+        out.append(_classify_line(ln, in_stop_block=False, prev=out))
+    for ln in sections.get("stop"):
+        out.append(_classify_line(ln, in_stop_block=True, prev=out))
+    return out
+
+
+def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLine:
+    raw = ln.text.strip()
+    if raw.startswith("+") or set(raw) <= set("+-=| "):
+        return MedLine("nonmed", ln, raw, note="table border")
+    if raw.startswith("|"):
+        cells = table_cells(raw)
+        if cells and cells[0].lower() == "no":
+            return MedLine("nonmed", ln, raw, note="table header")
+        padded = (cells + [""] * len(TABLE_COLUMNS))[: len(TABLE_COLUMNS)]
+        row = dict(zip(TABLE_COLUMNS, padded, strict=True))
+        if not row["no"] and re.match(r"^then\b", row["medicine"], re.I):
+            return MedLine("taper_step", ln, raw, cells=row)
+        hit = first_drug(row["medicine"])
+        return MedLine("medicine", ln, raw, cells=row, generic=hit.generic if hit else None)
+    text = strip_bullet(raw)
+    if _CONT_RE.match(text):
+        return MedLine("continue_previous", ln, text)
+    stop = _STOP_RE.match(text)
+    if stop or in_stop_block:
+        body = text[stop.end() :] if stop else text
+        hit = first_drug(body)
+        return MedLine("stop", ln, body, generic=hit.generic if hit else None)
+    hit = first_drug(text)
+    return MedLine("medicine", ln, text, generic=hit.generic if hit else None)
+
+
+def build_medicine(ml: MedLine) -> Medicine:
+    """A Medicine with identity fields only (fields.py fills dose, frequency ...)."""
+    name_src = ml.cells["medicine"] if ml.cells else ml.text
+    nw = name_as_written(name_src)
+    g = ml.generic or ""
+    return Medicine(
+        generic=g,
+        name_as_written=nw,
+        brand=brand_written(name_src, g),
+        dose_form=dose_form(nw),
+        source_line=ml.line.text.strip(),
+    )
+
+
+def build_stop(ml: MedLine) -> StopItem:
+    body = ml.text
+    nw = name_as_written(body)
+    strength = None
+    m = re.match(re.escape(nw) + r"\s*(\d[\d.,/]*\s*(?:mg|mcg|g|units|IU|ml)\b)?", body)
+    if m and m.group(1):
+        strength = m.group(1)
+    reason = None
+    rm = re.search(r"\((.*)\)\s*$", body)
+    if rm:
+        reason = rm.group(1).strip()
+    return StopItem(
+        generic=ml.generic or "",
+        name_as_written=nw,
+        strength=strength,
+        reason=reason,
+        source_line=ml.line.text.strip(),
+    )

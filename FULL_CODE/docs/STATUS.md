@@ -2,6 +2,19 @@
 
 Newest entry first. Read this first.
 
+## Chunk 05 — Find medicines + accounting (2026-12-16) — DONE (fix rounds used: 1 of 6)
+- `find_meds.py`: classifies every med-section / STOP-block line (medicine · stop · continue_previous ·
+  taper_step · nonmed); medicine = first reference drug named on the line; name/brand as written;
+  hospital-only drugs never become medicines (flag + alarm). `accounting.py`: leftover-line and drug-label
+  checks. `scripts/compare_fields.py`.
+- Reference fix: aliases now win over combination components (`Vitamin D3` → cholecalciferol, not the
+  calcium + D3 combination).
+- build-150: medicine lists **150/150** exact, stop lists 150/150, continue-previous 150/150.
+  holdout-50: 50/50, 50/50, 50/50. Brand + name as written match the key for 895/895 dev medicines.
+- check_all on 2,000: 0 crashes, **0 alarms**.
+- Tests: 95 passed; ruff clean. Open issues: none.
+- Next: Chunk 06 — read the fields (dose, frequency, timing, duration, taper, insulin, SOS).
+
 ## Chunk 04 — Normalize + sections (2026-12-16) — DONE
 - `normalize.py` (line endings, spaces, dashes, quotes, bullets; keeps ½ / slots / indentation), `sections.py`
   (heading table for the 5 styles, inline headings, advice sub-headings, footer, header fields: name, age, sex,

@@ -5,8 +5,10 @@ from __future__ import annotations
 import traceback
 from datetime import datetime
 
-from . import config
+from . import config, reference
+from .accounting import account
 from .care_plan import build_line
+from .find_meds import build_medicine, build_stop, classify
 from .models import Flag, Plan, Result
 from .normalize import normalize
 from .readability import fk_grade
@@ -27,9 +29,35 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     plan.doa, plan.dod, plan.department = hf["doa"], hf["dod"], hf["department"]
     plan.diagnosis = [ln.text.strip(" -•*") for ln in sec.get("diagnosis")]
     alarms = []
-    if not sec.get("medications") and "medications" not in sec.headings:
+    if "medications" not in sec.headings:
         alarms.append({"type": "no_medication_section", "detail": "no discharge-medications heading found"})
-    return {"alarms": alarms}
+    med_lines = classify(sec)
+    entries: list[tuple] = []  # (Medicine, MedLine, [taper-step MedLines])
+    for ml in med_lines:
+        if ml.kind == "medicine" and ml.generic and not reference.is_discharge_drug(ml.generic):
+            ml.kind, ml.note = "nonmed", f"hospital-only drug ({ml.generic}) - never a take-home medicine"
+            plan.flags.append(Flag("hospital_only", f"Hospital-only drug in the discharge list: {ml.text}"))
+        if ml.kind == "medicine" and ml.generic:
+            entries.append((build_medicine(ml), ml, []))
+        elif ml.kind == "medicine":
+            plan.flags.append(Flag("unknown_medicine", f"Line not recognised as a reference drug: {ml.text}"))
+        elif ml.kind == "taper_step":
+            if entries:
+                entries[-1][2].append(ml)
+            else:
+                ml.kind = "leftover"
+        elif ml.kind == "stop" and ml.generic:
+            plan.stops.append(build_stop(ml))
+        elif ml.kind == "continue_previous":
+            plan.continue_previous = (
+                ml.text if plan.continue_previous is None else plan.continue_previous + " " + ml.text
+            )
+    plan.medicines = [e[0] for e in entries]
+    state["entries"] = entries
+    state["med_lines"] = med_lines
+    acc = account(norm, sec, med_lines, [m.generic for m in plan.medicines])
+    acc["alarms"] = alarms + acc["alarms"]
+    return acc
 
 
 def _log_error(summary_id: str, exc: BaseException) -> None:

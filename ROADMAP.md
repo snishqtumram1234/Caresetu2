@@ -99,7 +99,7 @@ every later chunk needs the pack.
 **Done when:** medications section found in 2,000/2,000 (or each miss listed and explained);
 tests pass.
 
-### [ ] Chunk 05 — Find medicines + accounting (no drops)
+### [x] Chunk 05 — Find medicines + accounting (no drops)
 **Goal:** the exact list of discharge medicines, stopped medicines and continue-previous notes.
 **Steps:**
 1. `find_meds.py`: iterate table rows / list lines / sentences in the medications section;

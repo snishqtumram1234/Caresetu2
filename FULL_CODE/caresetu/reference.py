@@ -66,8 +66,8 @@ def name_index(path: Path = config.DRUG_REFERENCE) -> dict[str, tuple[str, str]]
     order = [
         ("generic", lambda d: [d.generic]),
         ("brand", lambda d: [b.lower() for b in d.brands]),
-        ("component", lambda d: d.components),
         ("alias", lambda d: d.aliases),
+        ("component", lambda d: d.components),
     ]
     for kind, get in order:
         for d in drugs.values():

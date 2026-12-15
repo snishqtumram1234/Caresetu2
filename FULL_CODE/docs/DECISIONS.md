@@ -9,3 +9,6 @@
 | 2026-12-16 | 01 | Ignore the 16 `* (2).txt` duplicate summaries and `index (2).csv`; iterate by id | They are byte-identical copies shipped in the zip; globbing would double-count. |
 | 2026-12-16 | 01 | `used_at_discharge` is "hospital-only" when the value starts with `no` | The CSV value is `no (hospital use only)`, not bare `no`. |
 | 2026-12-16 | 02 | Holdout = sorted non-gold dev ids at index 2, 5, 8 … (the 3rd, 6th, 9th …), exactly 50 | CLAUDE.md §9 says "every 3rd"; 150 non-gold ids give exactly 50. |
+| 2026-12-16 | 05 | The medicine of a line is the reference drug named first on it | Later names on the same line are instructions ('keep 4 h apart from calcium / iron', 'switched to Ticagrelor'); matches the key on 895/895 dev medicines. |
+| 2026-12-16 | 05 | Name lookup priority: generic > brand > alias > combination component | 'Vitamin D3' alone is cholecalciferol (alias), not a component of the calcium + D3 combination. |
+| 2026-12-16 | 05 | A ratio label right before a bracket ('Insulin 30/70 (Human Mixtard 30)') is part of the product name | Otherwise the dose would be read as starting at '30/70' and the brand would be missed. |

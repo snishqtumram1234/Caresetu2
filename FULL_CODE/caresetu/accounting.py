@@ -1,1 +1,76 @@
-"""No-drop accounting checks over medicine lines and reference drugs."""
+"""No-drop accounting checks over medicine lines and reference drugs (CLAUDE.md §4).
+
+1. Every non-empty line of the medications section / STOP block is consumed as exactly one of:
+   medicine · stop · continue_previous · taper_step · nonmed (border, header). A leftover = alarm.
+2. Every reference-drug mention anywhere in the summary gets a label: discharge medicine · stopped ·
+   hospital-only · instruction (named inside a medicine line, e.g. 'keep apart from iron') ·
+   elsewhere (history, course, advice ...). An unlabelled mention = alarm.
+"""
+
+from __future__ import annotations
+
+from . import reference
+from .find_meds import MedLine
+from .sections import Sections
+
+CONSUMED = {"medicine", "stop", "continue_previous", "taper_step", "nonmed"}
+
+
+def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_generics: list[str]) -> dict:
+    """-> {"alarms": [...], "drug_labels": [...], "line_kinds": {...}}"""
+    alarms: list[dict] = []
+    kinds: dict[str, int] = {}
+    for ml in med_lines:
+        kinds[ml.kind] = kinds.get(ml.kind, 0) + 1
+        if ml.kind not in CONSUMED:
+            alarms.append({"type": "leftover_line", "line": ml.line.no, "text": ml.line.text.strip()})
+        if ml.kind in ("medicine", "stop") and not ml.generic:
+            alarms.append(
+                {"type": f"unknown_{ml.kind}_line", "line": ml.line.no, "text": ml.line.text.strip()}
+            )
+        if ml.kind == "nonmed" and ml.note.startswith("hospital-only"):
+            alarms.append(
+                {"type": "hospital_only_in_med_section", "line": ml.line.no, "text": ml.line.text.strip()}
+            )
+    # medication-section line numbers -> the MedLine that consumed them
+    by_line = {ml.line.no: ml for ml in med_lines}
+    lines = text.split("\n")
+    offsets, pos = [], 0
+    for ln in lines:
+        offsets.append(pos)
+        pos += len(ln) + 1
+    labels = []
+    stopped = {ml.generic for ml in med_lines if ml.kind == "stop" and ml.generic}
+    meds = set(medicine_generics)
+    for hit in reference.find_drugs(text):
+        lno = _line_of(offsets, hit.start)
+        ml = by_line.get(lno)
+        if ml is not None and ml.kind == "medicine" and ml.generic == hit.generic and hit.generic in meds:
+            label = "discharge medicine"
+        elif ml is not None and ml.kind == "stop" and ml.generic == hit.generic:
+            label = "stopped"
+        elif not reference.is_discharge_drug(hit.generic):
+            label = "hospital-only"
+        elif ml is not None and ml.kind in ("medicine", "stop", "continue_previous", "taper_step"):
+            label = "instruction"
+        elif ml is None:
+            label = "elsewhere"
+        else:
+            label = ""
+        if hit.generic in stopped and label in ("elsewhere", "instruction"):
+            label = label + " (stopped medicine)"
+        labels.append({"line": lno, "name": hit.text, "generic": hit.generic, "label": label})
+        if not label:
+            alarms.append({"type": "unlabelled_drug", "line": lno, "text": hit.text})
+    return {"alarms": alarms, "drug_labels": labels, "line_kinds": kinds}
+
+
+def _line_of(offsets: list[int], pos: int) -> int:
+    lo, hi = 0, len(offsets) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if offsets[mid] <= pos:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
