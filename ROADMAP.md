@@ -137,7 +137,7 @@ taper, slot_doses (or remaining mismatches listed with reason); holdout numbers 
 **Done when:** build-150: follow-up dates 100%; advice lists match (or differences explained).
 **Fix-round cap: 4.**
 
-### [ ] Chunk 08 — Care plan fields (structured part)
+### [x] Chunk 08 — Care plan fields (structured part)
 **Goal:** the structured `care_plan` that evaluate.py scores, with zero hard penalties.
 **Steps:**
 1. `care_plan.py` following CLAUDE.md §6 exactly (names, dose strings, frequency, timing,

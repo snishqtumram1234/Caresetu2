@@ -15,3 +15,5 @@
 | 2026-12-16 | 06 | Insulin doses written in IU are stored as `units` | Same scorer unit family; the fact key writes `units` for insulin and keeps `IU` for vitamin D3. |
 | 2026-12-16 | 06 | A bare number after a brand ('T. Pan 40') takes the unit of the matching reference strength (else the first reference strength's unit) | README: brand numbers hide the unit; Thyronorm 50 is mcg, Pan 40 is mg. |
 | 2026-12-16 | 06 | Vymada strength label `24/26 mg` not inferred | Not written in the line and not scored; we never add a number the line does not hold. |
+| 2026-12-16 | 08 | Daily maximum is kept out of `dose` and written in `how_to_take_plain` | evaluate.py treats any extra amount in dose as altered unless it matches the source max exactly; outside dose there is no risk. |
+| 2026-12-16 | 08 | Structured warning_signs / diet / activity lists keep the source line wording | Faithfulness beats fluency; plain rewording goes into plain_text_en / Hindi (Chunks 09-10) where the copy-share limit applies. |

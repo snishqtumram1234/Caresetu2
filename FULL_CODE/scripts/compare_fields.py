@@ -122,9 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  medicine list exact : {s['med_list_exact']}/{n}")
     print(f"  stop list exact     : {s['stop_list_exact']}/{n}")
     print(f"  continue-previous   : {s['continue_prev_ok']}/{n}")
-    print(
-        f"  follow-up dates     : {s['follow_up_dates']}/{n}   (whom/purpose/tests: {s['follow_up_all']})"
-    )
+    print(f"  follow-up dates     : {s['follow_up_dates']}/{n}   (whom/purpose/tests: {s['follow_up_all']})")
     for f in ADVICE_FIELDS:
         print(f"  {f:<20}: {s['advice:' + f]}/{n}")
     for f in fields:

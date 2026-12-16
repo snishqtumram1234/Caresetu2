@@ -2,6 +2,19 @@
 
 Newest entry first. Read this first.
 
+## Chunk 08 — Structured care_plan (2026-12-16) — DONE (fix rounds used: 0 of 6)
+- `care_plan.py`: names `Generic (Brand)` (no amount in the name), dose strings for every shape (plain mg,
+  ½ tablet of strength (amount), split insulin per meal, taper `40 mg, then 30 mg…`, puffs, drops, ointment = no
+  number), frequency code + 0/1 slot pattern, one duration (days / weeks / months as written, till next review,
+  lifelong, none for SOS), timing words, a plain `how_to_take_plain` sentence (daily max only there), stop
+  entries `Generic (Brand) strength`, follow-ups with ISO dates, extra keys (wound_care, other_advice,
+  continue_previous, flags).
+- Scores (text part still 0: writers are placeholders until Chunks 09/10): build-150 PRIMARY 0.8000,
+  structured **1.0000**, 0 hard penalties; holdout-50 PRIMARY 0.8000, structured 1.0000, 0 penalties.
+- check_all 2,000: 0 crashes, 0 alarms. Tests: 214 passed (each dose shape checked with evaluate.py's own
+  dose_ok / freq_class / dur_parse); ruff clean.
+- Next: Chunk 09 — English plain-language text + readability.
+
 ## Chunk 07 — Dates, follow-ups, advice (2026-12-16) — DONE (fix rounds used: 2 of 4)
 - `dates.py` (all day-first formats → ISO, with tests), `advice.py`: warning signs / diet / activity / wound
   care / other advice kept line by line as written; follow-ups only from the follow-up section, in 4 line

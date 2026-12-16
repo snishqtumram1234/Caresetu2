@@ -9,3 +9,5 @@ PRIMARY SCORE from the official `evaluate.py`. Build = 150 dev ids, holdout = 50
 | 2026-12-16 | 01 | gold-50 (gold_examples.jsonl) | 1.0000 on the 50 scored | 1.0 | 1.0 | 0 | Official run reports 0.25 because the other 150 dev ids are missing; every scored gold line = 1.0. FK mean 5.82. |
 | 2026-12-16 | 03 | build-150 | 0.0000 | 0.0000 / 0.0000 | 0.0000 | 697 (150 summaries) | empty skeleton, format-valid |
 | 2026-12-16 | 03 | holdout-50 | 0.0000 | 0.0000 / 0.0000 | 0.0000 | 198 (50 summaries) | empty skeleton |
+| 2026-12-16 | 08 | build-150 | 0.8000 | 1.0000 / 1.0000 | 0.0000 | 0 (0 summaries) | structured care_plan |
+| 2026-12-16 | 08 | holdout-50 | 0.8000 | 1.0000 / 1.0000 | 0.0000 | 0 (0 summaries) | structured care_plan |
