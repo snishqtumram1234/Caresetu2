@@ -289,6 +289,23 @@ def _whitespace(rows, rng):
     return out
 
 
+def _inline_headings(rows, rng):
+    """'Warning signs:' + '- Fever' -> 'Warning signs: Fever' (the line takes the content's label)."""
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(rows):
+        text, lab = rows[i]
+        nxt = rows[i + 1] if i + 1 < len(rows) else None
+        if lab == "HEADING" and nxt and nxt[1] in _CONTENT and nxt[1] != "MED_OTHER":
+            body = _BULLET_RE.sub("", nxt[0], count=1).strip()
+            out.append((f"{text.rstrip()} {body}", nxt[1]))
+            i += 2
+            continue
+        out.append((text, lab))
+        i += 1
+    return out
+
+
 def _shuffle_blocks(rows, rng):
     blocks: list[list[tuple[str, str]]] = []
     for text, lab in rows:
@@ -315,6 +332,7 @@ OPS = {
     "heading_case": _heading_case,
     "whitespace": _whitespace,
     "shuffle_blocks": _shuffle_blocks,
+    "inline_headings": _inline_headings,
 }
 
 
@@ -333,7 +351,7 @@ def make_variant(rows: list[tuple[str, str]], seed: int) -> Variant:
         if rng.random() < p:
             ops.append(op)
     ops.append(rng.choice(["rename_headings", "rename_headings", "drop_headings", "heading_case", None]))
-    for op, p in (("whitespace", 0.3), ("shuffle_blocks", 0.3)):
+    for op, p in (("inline_headings", 0.25), ("whitespace", 0.3), ("shuffle_blocks", 0.3)):
         if rng.random() < p:
             ops.append(op)
     ops = [o for o in ops if o] or ["rename_headings"]

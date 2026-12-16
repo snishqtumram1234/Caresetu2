@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import re
+
 from . import reference
 from .find_meds import MedLine
 from .sections import Sections
@@ -33,6 +35,12 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
         if ml.kind == "medicine" and ml.note.startswith("meaning_check"):
             alarms.append(
                 {"type": "negation_in_medicine_line", "line": ml.line.no, "text": ml.line.text.strip()}
+            )
+        if ml.kind == "nonmed" and ml.note.startswith("unknown table column"):
+            alarms.append({"type": "unknown_table_column", "line": ml.line.no, "text": ml.note})
+        if ml.kind == "medicine" and several_medicines(ml.line.text):
+            alarms.append(
+                {"type": "several_medicines_on_one_line", "line": ml.line.no, "text": ml.line.text.strip()}
             )
         if ml.kind == "nonmed" and ml.note.startswith("hospital-only"):
             alarms.append(
@@ -71,6 +79,20 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
         if not label:
             alarms.append({"type": "unlabelled_drug", "line": lno, "text": hit.text})
     return {"alarms": alarms, "drug_labels": labels, "line_kinds": kinds}
+
+
+_AMOUNT_AFTER = re.compile(r"^[^,;]{0,40}?\d+(?:\.\d+)?\s*(?:mg|mcg|g|units?|iu|ml)\b", re.I)
+
+
+def several_medicines(text: str) -> bool:
+    """Two or more different take-home drugs on one line, each followed by its own amount: only the first
+    would be read, so a human must split the line."""
+    with_amount = {
+        h.generic
+        for h in reference.find_drugs(text)
+        if reference.is_discharge_drug(h.generic) and _AMOUNT_AFTER.match(text[h.end :])
+    }
+    return len(with_amount) >= 2
 
 
 def _line_of(offsets: list[int], pos: int) -> int:

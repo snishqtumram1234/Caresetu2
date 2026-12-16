@@ -128,3 +128,36 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 .wordsbox { border: 1px solid #c9c9c9; border-radius: 6px; padding: 4px 12px; margin: 10px 0; font-size: 0.92em; }
 .wordsbox h2 { font-size: 1em; margin: 4px 0; }
 .wordsbox ul { columns: 2; margin: 4px 0; }
+/* 7-day timetable: finished days and taper doses */
+.week .done { color: #999; font-weight: 700; }
+.week .taperday { font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.week td.unclear { font-size: .95rem; color: #8a3b00; }
+/* one-page fridge sheet (2026-12-17): page 1 = warnings, medicines, stops, pending tests, visits;
+   home advice and word meanings go to the back page. Every printed text is 11 pt or more. */
+.back { margin-top: 18px; border-top: 2px dashed #b7c9bd; padding-top: 6px; }
+.backtitle { font-size: 1.1em; }
+.who-ok { font-size: .8rem; font-weight: normal; }
+@media print {
+  @page { size: A4; margin: 8mm 9mm; }
+  body, .sheet { font-size: 11.5pt; line-height: 1.22; }
+  .sheethead h1 { font-size: 16pt; }
+  .who, .stamp { font-size: 12pt; }
+  .who-ok { font-size: 11pt; }
+  .sheet h2 { font-size: 13pt; margin: 2px 0 3px; }
+  .redbox, .stopbox, .pendingbox, .visitbox { padding: 2px 8px; margin: 4px 0; }
+  .redbox ul { columns: 2; column-gap: 18px; margin: 2px 0; padding-left: 16px; }
+  .redbox li { break-inside: avoid; }
+  .sheet ul { margin: 2px 0; }
+  .sheetmeds { font-size: 11.5pt; }
+  .sheetmeds td, .sheetmeds th { padding: 2px 4px; }
+  .sheetmeds .slot { font-size: 12pt; min-width: 2.4em; }
+  .mednote, .advicebox, .wordsbox, .pendingbox { font-size: 11pt; }
+  .sheetfoot { font-size: 11pt; margin-top: 4px; }
+  .back { break-before: page; border-top: 0; margin-top: 0; padding-top: 0; }
+}
+@media print {
+  @page { margin: 7mm 8mm; }
+  body, .sheet { line-height: 1.16; }
+  .sheethead { margin-bottom: 2px; }
+  .sheet section { margin-top: 3px; margin-bottom: 3px; }
+}

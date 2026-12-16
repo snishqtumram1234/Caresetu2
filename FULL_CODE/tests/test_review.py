@@ -1,0 +1,136 @@
+"""Phase C: reviewer name, approvals kept on disk, edit-and-rerun, Hindi voice message."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import main  # noqa: E402
+
+TEXT = """DISCHARGE MEDICATIONS:
+1. Tab. Metformin 500 mg BD after food x 1/12
+
+FOLLOW UP:
+- Medicine OPD on 2026-04-10
+"""
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "APPROVALS_PATH", tmp_path / "approvals.json")
+    monkeypatch.setattr(main, "APPROVAL_LOG", tmp_path / "approvals_log.jsonl")
+    main.APPROVED.clear()
+    main.PASTED.clear()
+    return TestClient(main.app)
+
+
+def paste(client, text=TEXT) -> str:
+    r = client.post("/paste", data={"text": text}, follow_redirects=False)
+    return r.headers["location"].rsplit("/", 1)[1]
+
+
+def approve(client, sid, reviewer="Dr. Test Reviewer"):
+    items = main.views.review_items(main._result(sid))
+    data = {it.key: "on" for it in items} | {"plan": "on", "reviewer": reviewer}
+    return client.post(f"/review/{sid}/approve", data=data, follow_redirects=True)
+
+
+def test_approval_needs_a_reviewer_name(client):
+    sid = paste(client)
+    r = approve(client, sid, reviewer="  ")
+    assert not main.is_approved(sid)
+    assert "reviewer's name" in r.text
+
+
+def test_sheet_shows_who_approved_and_when(client):
+    sid = paste(client)
+    approve(client, sid)
+    s = client.get(f"/sheet/{sid}?lang=en").text
+    assert "Dr. Test Reviewer" in s
+
+
+def test_approval_survives_a_restart(client):
+    sid = paste(client)
+    approve(client, sid)
+    main.APPROVED.clear()  # the process restarts: memory is empty
+    main.load_approvals()
+    assert main.is_approved(sid)
+
+
+def test_changed_summary_text_loses_its_approval(client):
+    sid = paste(client)
+    approve(client, sid)
+    main.PASTED[sid] = TEXT.replace("500 mg", "1000 mg")
+    main.APPROVED.clear()
+    main.load_approvals()
+    assert not main.is_approved(sid)
+
+
+def test_every_approval_is_logged(client):
+    sid = paste(client)
+    approve(client, sid)
+    rows = [json.loads(x) for x in main.APPROVAL_LOG.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["summary_id"] == sid and rows[-1]["reviewer"] == "Dr. Test Reviewer"
+    assert rows[-1]["approved"] is True
+
+
+def test_edit_and_rerun_makes_a_new_plan_from_the_corrected_text(client):
+    sid = paste(client)
+    fixed = TEXT.replace("x 1/12", "x 2/12")
+    r = client.post(
+        f"/review/{sid}/edit", data={"text": fixed, "reviewer": "Dr. Test Reviewer"}, follow_redirects=False
+    )
+    new = r.headers["location"].rsplit("/", 1)[1]
+    assert new != sid
+    assert main._result(new).plan.medicines[0].duration_days == 60
+    assert not main.is_approved(new)  # an edited plan is reviewed again
+    page = client.get(f"/review/{new}").text
+    assert f"Edited from {sid}" in page and "Dr. Test Reviewer" in page
+    log = [json.loads(x) for x in main.APPROVAL_LOG.read_text(encoding="utf-8").splitlines()]
+    assert log[-1]["action"] == "edit" and log[-1]["from"] == sid
+
+
+def test_edit_needs_a_reviewer_name(client):
+    sid = paste(client)
+    r = client.post(f"/review/{sid}/edit", data={"text": TEXT, "reviewer": ""}, follow_redirects=False)
+    assert r.status_code == 400
+
+
+def test_hindi_sheet_explains_when_no_hindi_voice_is_installed(client):
+    sid = paste(client)
+    approve(client, sid)
+    s = client.get(f"/sheet/{sid}?lang=hi").text
+    assert 'id="novoice"' in s and "Hindi voice" in s
+
+
+ADVICE_TEXT = (
+    TEXT
+    + """
+ADVICE:
+  Diet: Diabetic diet, no sweets
+  Activity: Walk 30 minutes daily
+REVIEW SOS IF:
+- Sugar below 70 mg/dL
+"""
+)
+
+
+def test_front_page_has_the_safety_parts_and_the_back_has_the_advice(client):
+    sid = paste(client, ADVICE_TEXT)
+    approve(client, sid)
+    s = client.get(f"/sheet/{sid}?lang=en").text
+    front, back = s.split('<div class="back">')
+    for part in ("Metformin", "Sugar below 70", "2026-04-10"):
+        assert part in front
+    assert "Walk 30 minutes" in back and "Walk 30 minutes" not in front
+
+
+def test_front_only_print_leaves_out_the_back(client):
+    sid = paste(client, ADVICE_TEXT)
+    approve(client, sid)
+    s = client.get(f"/sheet/{sid}?lang=en&part=front").text
+    assert '<div class="back">' not in s and "Metformin" in s

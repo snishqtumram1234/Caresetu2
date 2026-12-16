@@ -104,3 +104,9 @@ def test_no_variant_changes_a_number():
         if "words_for_codes" in var.ops:
             continue  # x 5/7 -> 'for five days' writes a number in words, checked above
         assert numbers(var.rows) == digits, (seed, var.ops)
+
+
+def test_inline_headings_join_a_heading_to_its_first_line():
+    rows = [("REVIEW SOS IF:", "HEADING"), ("- Fever above 101 F", "WARN"), ("- Chest pain", "WARN")]
+    out = linedata.apply_ops(rows, ["inline_headings"], seed=0)
+    assert out == [("REVIEW SOS IF: Fever above 101 F", "WARN"), ("- Chest pain", "WARN")]

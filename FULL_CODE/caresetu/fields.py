@@ -42,15 +42,15 @@ COUNT_UNITS = {
     "rotacap": "capsules",
     "sachet": "sachets",
 }
-AMOUNT_RE = re.compile(rf"(?<![\w.,/-])({NUM})\s*({MASS_UNITS})(?![\w/])")
+AMOUNT_RE = re.compile(rf"(?<![\w.,/-])({NUM})\s*({MASS_UNITS})(?![\w/])", re.I)
 COUNT_RE = re.compile(
     rf"(?<![\w.,/-])({NUM}|½|¼|¾)\s*(puffs?|drops?|tabs?|tablets?|caps?|capsules?|rotacaps?|sachets?)\b", re.I
 )
 HALF_RE = re.compile(r"(?:½|\bhalf\b|\b1/2\b)\s*(?:a\s+)?(?:tab|tablet)", re.I)
-SPLIT_INSULIN_RE = re.compile(r"(?<![\d.])(\d+(?:\s*-\s*\d+){2,3})\s*(U|units?|IU)\b")
+SPLIT_INSULIN_RE = re.compile(r"(?<![\d.])(\d+(?:\s*-\s*\d+){2,3})\s*(U|units?|IU)\b", re.I)
 BRACKET_RE = re.compile(r"\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
 
-FREQ_CODE_RE = re.compile(r"\b(OD|BD|TDS|TID|QID|QDS|HS)\b")
+FREQ_CODE_RE = re.compile(r"\b(OD|BD|TDS|TID|QID|QDS|HS)\b", re.I)  # any case: 'bd', 'Bd'
 SOS_RE = re.compile(r"\bSOS\b|\bPRN\b|\b(?:only )?(?:if|when|as) (?:needed|required)\b", re.I)
 WEEKLY_RE = re.compile(r"once (?:a )?week(?:ly)?|\bweekly\b|\b1\s*/\s*week\b|once every week", re.I)
 NARRATIVE_FREQ = [
@@ -88,12 +88,21 @@ TIMING_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"after food|after meals|\bPC\b", re.I), "after_food"),
     (re.compile(r"before food|\bAC\b", re.I), "before_food"),
 ]
-DUR_FRACTION_RE = re.compile(r"\bx\s*(\d+)\s*/\s*(7|52|12)\b")
+DUR_FRACTION_RE = re.compile(r"\bx\s*(\d+)\s*/\s*(7|52|12)\b", re.I)
 DUR_UNITS_RE = re.compile(
     r"(?:\bx\s*|\bfor\s+)?(?<![\d/.])(\d+)\s*(days?|d|wks?|weeks?|months?|mths?|mo|yrs?|years?)\b", re.I
 )
+_NUM_WORD = {
+    w: i
+    for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())
+    if i
+} | {"a": 1, "an": 1}
+# 'for five days', 'for a week' (only after 'for', so 'one day before surgery' is never a duration)
+DUR_WORDS_RE = re.compile(rf"\bfor\s+({'|'.join(_NUM_WORD)})\s+(days?|weeks?|months?|years?)\b", re.I)
 LIFELONG_RE = re.compile(
-    r"(?:to continue\s+)?(?:long[- ]term\s*\(?\s*)?life\s*-?\s*long\)?|\blong[- ]term\b", re.I
+    r"(?:to continue\s+)?(?:long[- ]term\s*\(?\s*)?life\s*-?\s*long\)?|\blong[- ]term\b|"
+    r"\bfor\s+(?:the\s+rest\s+of\s+(?:your|his|her|their)\s+)?life\b",
+    re.I,
 )
 TILL_REVIEW_RE = re.compile(
     r"\b(?:till|until|untill)\s+(?:the\s+)?(?:next\s+)?(?:review|visit|follow[- ]?up)\b", re.I
@@ -218,7 +227,7 @@ def frequency(s: str) -> tuple[str | None, str | None, bool]:
         return "WEEKLY", None, False
     m = FREQ_CODE_RE.search(s)
     if m:
-        code = {"TID": "TDS", "QDS": "QID"}.get(m.group(1), m.group(1))
+        code = {"TID": "TDS", "QDS": "QID"}.get(m.group(1).upper(), m.group(1).upper())
         return code, pat, False
     for rx, code in NARRATIVE_FREQ:
         if rx.search(s):
@@ -253,6 +262,11 @@ def timing(s: str) -> tuple[str | None, str | None]:
 # ----------------------------------------------------------------------------------------------- duration
 
 
+def squeeze(s: str) -> str:
+    """Runs of spaces inside a line -> one space ('once  a day' -> 'once a day'). Numbers are untouched."""
+    return re.sub(r"(?<=\S) {2,}(?=\S)", " ", s)
+
+
 def duration(s: str) -> tuple[str | None, int | None, str | None]:
     """(duration_type, duration_days, as_written) from text; ('none', None, None) not decided here (SOS)."""
     m = DUR_FRACTION_RE.search(s)
@@ -263,6 +277,10 @@ def duration(s: str) -> tuple[str | None, int | None, str | None]:
         n, u = int(m.group(1)), m.group(2).lower()
         key = "m" if u.startswith("mo") or u.startswith("mth") else u[0]
         return "days", n * DAYS_PER_UNIT[key], m.group(0).strip()
+    m = DUR_WORDS_RE.search(s)
+    if m:
+        n, u = _NUM_WORD[m.group(1).lower()], m.group(2).lower()
+        return "days", n * DAYS_PER_UNIT["m" if u.startswith("mo") else u[0]], m.group(0).strip()
     m = LIFELONG_RE.search(s)
     if m:
         return "lifelong", None, m.group(0).strip()
@@ -445,6 +463,7 @@ def reduce_rule_steps(main: str, generic: str) -> list[TaperStep] | None:
 
 def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
     """Fields from the text of a list / narrative line after the medicine name."""
+    rest, name_part = squeeze(rest), squeeze(name_part)
     p = Parsed()
     lead = re.match(r"\s*\(([^()]*\d[^()]*)\)", rest)  # '(100 mcg) 2 puffs', '(6/200 mcg) ...'
     strength_label = lead.group(1).strip() if lead else None
@@ -517,6 +536,8 @@ def _taper_unclear(p: Parsed) -> None:
 
 def parse_table_row(cells: dict[str, str], generic: str, then_rows: list[dict[str, str]]) -> Parsed:
     """Fields from a table row (+ its taper 'then' rows)."""
+    cells = {k: squeeze(v) for k, v in cells.items()}
+    then_rows = [{k: squeeze(v) for k, v in row.items()} for row in then_rows]
     p = Parsed()
     name_cell, dose_cell = cells.get("medicine", ""), cells.get("dose", "")
     lead = re.search(r"\((\d[\d/.]*\s*(?:mg|mcg|%))\)", name_cell)  # '(6/200 mcg)', '(100 mcg)'

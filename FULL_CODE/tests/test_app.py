@@ -20,8 +20,13 @@ Follow up -
 """
 
 
+R = {"reviewer": "Dr. Test Reviewer"}  # an approval needs the reviewer's name
+
+
 @pytest.fixture()
-def client():
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "APPROVALS_PATH", tmp_path / "approvals.json")
+    monkeypatch.setattr(main, "APPROVAL_LOG", tmp_path / "approvals_log.jsonl")
     main.APPROVED.clear()
     return TestClient(main.app)
 
@@ -35,7 +40,7 @@ def _paste(client) -> str:
 def _approve_all(client, sid: str) -> None:
     """Tick every review item and the final box, as a clinician would."""
     items = main.views.review_items(main._result(sid))
-    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
+    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"} | R)
 
 
 def test_unknown_bracket_instruction_is_flagged_not_dropped(client):
@@ -61,7 +66,7 @@ def test_sheet_locked_until_approved(client):
     sid = _paste(client)
     r = client.get(f"/sheet/{sid}?lang=en")
     assert r.status_code == 200 and "NOT YET APPROVED" in r.text and "Pantoprazole" not in r.text
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # final box only: flagged item not ticked
+    client.post(f"/review/{sid}/approve", data={"plan": "on"} | R)  # final box only: flagged item not ticked
     assert "NOT YET APPROVED" in client.get(f"/sheet/{sid}?lang=en").text
     _approve_all(client, sid)
     for lang in ("en", "hi"):
@@ -87,9 +92,9 @@ def test_unknown_id_is_404(client):
 def test_pack_summary_end_to_end(client):
     sid = config.load_split_ids("dev")[0]
     assert client.get(f"/review/{sid}").status_code == 200
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})
+    client.post(f"/review/{sid}/approve", data={"plan": "on"} | R)
     res = main._result(sid)
-    keys = {it.key: "on" for it in main.views.review_items(res)} | {"plan": "on"}
+    keys = {it.key: "on" for it in main.views.review_items(res)} | {"plan": "on"} | R
     client.post(f"/review/{sid}/approve", data=keys)
     r = client.get(f"/sheet/{sid}?lang=hi")
     assert r.status_code == 200
@@ -106,9 +111,9 @@ def test_flagged_items_must_all_be_ticked(client):
     sid = r.headers["location"].rsplit("/", 1)[1]
     items = main.views.review_items(main._result(sid))
     assert any(it.kind == "alarm" for it in items) and any(it.kind == "flag" for it in items)
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # sign-off without ticking the items
+    client.post(f"/review/{sid}/approve", data={"plan": "on"} | R)  # sign-off without ticking the items
     assert "NOT YET APPROVED" in client.get(f"/sheet/{sid}?lang=en").text
-    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
+    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"} | R)
     assert "Pantoprazole" in client.get(f"/sheet/{sid}?lang=en").text
 
 
@@ -159,7 +164,7 @@ def test_sheet_shows_taper_steps_strength_and_pending_result(client):
     texts = [it.text for it in main.views.review_items(main._result(sid))]
     assert not any("HPE" in t for t in texts)  # a remark, not an item to tick
     assert "Remarks" in client.get(f"/review/{sid}").text
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # final box only is enough
+    client.post(f"/review/{sid}/approve", data={"plan": "on"} | R)  # final box only is enough
     en = client.get(f"/sheet/{sid}?lang=en").text
     assert "40 mg for 5 days → 20 mg for 3 days → then stop" in en
     assert "Strength on the pack: 100 mcg" in en and "not ready when you left hospital" in en

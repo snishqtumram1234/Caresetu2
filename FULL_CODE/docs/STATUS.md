@@ -270,3 +270,25 @@ Newest entry first. Read this first.
   the patient to follow the written plan and ask the doctor.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
+
+## v2.6 (2026-12-17): ML line model (phases A-B) and hackathon gaps (phase C)
+
+- Line model (numpy logistic regression, `caresetu/linemodel.py`, 257 KB file, no person-name words): finds medicine / stop /
+  warning / follow-up / advice lines when a heading is unknown; the rules still read every value; such plans
+  are flagged `model_found_lines`. It never runs on the pack (all 2,000 have the four known headings).
+- Leave-one-style-out (train on 4 doctor styles, test on the 5th, originals + generated rewrites): medicine
+  lines P 1.000 R 1.000; stop lines P 1.000 R 0.999. The styles share phrase banks: not proof for any format.
+- Generated rewrites of the 200 dev summaries (600): medicines found 33% (rules alone, before) -> 99.9%;
+  exact dose/unit/frequency/duration 99.9%; 0 invented; stops 144/144; 0 silent errors.
+- Six hand-written summaries in unfamiliar formats (tests/fixtures/stress): 4 fully correct, 2 locked for
+  review (two medicines in one sentence; 'F/u Obs OPD <date>' read as a heading), 0 silent.
+- Rules: case-insensitive units / codes / 'x N/7'; durations in words; 'for life'; date followed by a full
+  stop; more bullet forms; table columns by header name; alarms for an unknown table column and for two
+  medicines on one line.
+- Fridge sheet: page 1 = warnings, medicines, stops, pending tests, visits, all >= 11 pt; advice and word
+  meanings on a back page; 'Print the 1-page sheet only'. Timetable stops at the end of a course and shows
+  taper doses per day. Hindi 'Listen' says so on the page when no Hindi voice exists. Approval needs the
+  reviewer's name, survives a restart, is logged; the reviewer can correct the source text and run again.
+- Packaging: audit/ git-ignored; pandas removed from requirements (numpy is now used).
+- Checks: 570 tests pass; ruff clean; dev 1.0000 with 0 penalties; the 300 test predictions are byte-identical
+  to v2.5; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.

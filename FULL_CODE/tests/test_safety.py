@@ -201,3 +201,44 @@ def test_unreadable_taper_flags_the_whole_medicine_and_never_shows_only_step_one
     block = medicines_part(r).split("Prednisolone", 1)[1]
     assert "for 3 days" not in block.split("\n2.")[0]
     assert "dose-reduction plan" in block
+
+
+# ---- case and bullet robustness (found by the ML phase B variant check)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- ROTACAP TIOTROPIUM 18 MCG 1 CAP 1-0-0 LIFELONG",
+        "- rotacap tiotropium 18 mcg 1 cap 1-0-0 lifelong",
+    ],
+)
+def test_unit_case_does_not_change_the_dose(line):
+    m = run(line).plan.medicines[0]
+    assert (m.dose_value, m.dose_unit) == ("18", "mcg")
+
+
+@pytest.mark.parametrize(
+    "code,want", [("bd", "BD"), ("od", "OD"), ("tds", "TDS"), ("hs", "HS"), ("Bd", "BD")]
+)
+def test_lower_case_frequency_codes_are_read(code, want):
+    m = run(f"1. Tab. Metformin 500 mg {code} after food x 1/12").plan.medicines[0]
+    assert m.frequency_code == want
+
+
+def test_upper_case_line_is_read_like_the_original():
+    a = run("1. Tab. Metformin 500 mg BD after food x 1/12").plan.medicines[0]
+    b = run("1. TAB. METFORMIN 500 MG BD AFTER FOOD X 1/12").plan.medicines[0]
+    assert (a.dose_value, a.dose_unit, a.frequency_code, a.duration_days) == (
+        b.dose_value,
+        b.dose_unit,
+        b.frequency_code,
+        b.duration_days,
+    )
+
+
+@pytest.mark.parametrize("bullet", ["(13)", "(2)", "13)", "a)", "(a)", "iv."])
+def test_stop_after_any_bullet_is_a_stop(bullet):
+    r = run(f"{bullet} STOP Tab. Diclofenac 50 mg (not safe with heart disease)")
+    assert not r.plan.medicines
+    assert [s.generic for s in r.plan.stops] == ["diclofenac"]

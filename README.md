@@ -5,11 +5,13 @@ Zenith '26 · HC-02 · H2 "Discharge Summary to Care Plan".
 CareSetu turns a plain-text hospital discharge summary into a care plan a patient can follow at home:
 medicines (what, how much, when, how long), medicines to stop, warning signs, food, activity, wound care and
 follow-up visits. It writes the plan in plain English and in Hindi, scores its readability, and prints a
-one-page fridge sheet. A clinician reviews and approves every plan before it is printed.
+one-page fridge sheet (an optional back page holds the home advice). A clinician reviews and approves every
+plan, under their name, before it is printed.
 
-**Faithfulness comes before fluency.** The engine is deterministic Python rules: no AI model, no API call,
-nothing to download. Every medicine, dose, duration and date in the output comes from the summary itself.
-When the engine is unsure, it says so on the review screen. It never guesses quietly.
+**Faithfulness comes before fluency.** The engine is deterministic Python rules plus one small trained line
+model (numpy only, 257 KB, shipped in the repo): no large language model, no API call, nothing to download.
+Every medicine, dose, duration and date in the output comes from the summary itself. When the engine is
+unsure, it says so on the review screen. It never guesses quietly.
 
 ## Results (official `evaluate.py`)
 
@@ -22,6 +24,11 @@ When the engine is unsure, it says so on the review screen. It never guesses qui
 All 2,000 summaries: 0 crashes, 0 no-drop accounting alarms, English copy share ≤ 0.27 (limit 0.50),
 Flesch-Kincaid grade 6.6 on average, and every Hindi text passes the official translation check by a wide margin.
 `FULL_CODE/docs/SCORES.md` explains what these numbers do and do not mean.
+
+## Submitting
+
+`outputs/teamID_H2.zip` is built from the committed files. Rename it with the team's real ID before upload
+(for example `ZEN042_H2.zip`).
 
 ## Repository layout
 
@@ -90,9 +97,12 @@ cd FULL_CODE
 python -m uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000. Pick a summary id or paste a summary. The review screen shows the source and the
-plan side by side. Tick each flagged item and the final check box, and the fridge sheet unlocks in Hindi or
-English, with "Print / Save as PDF" and "Listen" (the browser reads the plan aloud). The week page gives a 7-day
-tick timetable.
+plan side by side. Tick each flagged item and the final check box, type the reviewer's name, and the fridge
+sheet unlocks in Hindi or English. The reviewer can also correct the source text and run the engine again
+(logged; the new plan is reviewed again). The sheet has "Print / Save as PDF" (page 1 is the fridge sheet;
+"Print the 1-page sheet only" leaves out the advice page) and "Listen" (the browser reads the plan aloud; if
+the computer has no Hindi voice, the page says so instead of reading Hindi with an English voice). The week
+page gives a 7-day tick timetable that stops at the end of each course and shows each taper dose by day.
 
 ## How it works
 
@@ -118,15 +128,38 @@ summary.txt ─► normalize ─► sections ─► find_meds ─► fields ─�
   official glossary. Hindi comes from a phrase bank that keeps drug names, doses and digits in Latin script
   and dates as YYYY-MM-DD. A line the bank does not know is kept, inside a Hindi frame, and flagged.
 - **selfcheck**: runs the official scorer's own format, copy-share and translation checks on every line.
+- **line model** (`caresetu/linemodel.py`, `linefill.py`): for summaries whose headings the rules do not know
+  (renamed, lower-case, no colon, Markdown, missing). A multinomial logistic regression labels every line
+  (medicine, stop, warning sign, follow-up, diet, ...). It only *finds* lines; the rules then read every value
+  from them. It never runs when all headings are known (every pack summary, so the scored output is the
+  rules' alone), and every plan it helped build is flagged for the reviewer. Trained on the rule engine's
+  labels for the 2,000 summaries plus 6,000 generated rewrites of them in other formats
+  (`scripts/ml_build_data.py`, `scripts/ml_train.py`). See "Robustness" below for the honest numbers.
+
+## Robustness to other formats
+
+Measured, not assumed (logs in `FULL_CODE/docs/STATUS.md`):
+
+- Generated rewrites of the 200 dev summaries (renamed / dropped / lower-case headings, tables as lists,
+  codes as words, other bullets, case, spacing, section order): the medicines found went from 33% (rules
+  alone) to 99.8%, with every dose, frequency and duration identical to the original plan for 99.8% of
+  medicines, 0 invented medicines and 0 silent errors (a wrong plan with no flag).
+- Leaving one of the five doctor styles out of training: medicine and stop lines found with precision and
+  recall 1.000 on the held-out style. These styles share phrase banks, so this is not proof for any format.
+- Six summaries written by hand in formats unlike the pack (`FULL_CODE/tests/fixtures/stress/`,
+  `scripts/ml_stress.py`): see STATUS.md for how many came out fully correct. None was silently wrong: every
+  imperfect plan was locked for review.
 
 ## Limitations
 
 - The rules are fitted to the five summary styles and the closed advice vocabulary of this synthetic pack.
-  A new hospital format needs new section and phrase rules. Unknown lines are flagged, never dropped.
+  The line model finds the sections of other layouts, but a medicine line in a wording the rules cannot read
+  (several medicines in one sentence, an unknown table column) is flagged for the reviewer, not read.
 - Hindi is a phrase bank, not open translation. It covers every advice sentence in the 2,000 summaries;
   anything new is shown in English inside a Hindi frame for a human to translate.
-- Approvals in the web app live in memory: it is a demo and review tool for synthetic data, with no login
-  and no database.
+- The web app has no login and no database (demo tool, synthetic data). An approval needs the reviewer's
+  name; approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text, and every
+  approval or edit is appended to `outputs/approvals_log.jsonl`.
 - Not medical advice. Every plan must be checked by the treating clinician (see
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 

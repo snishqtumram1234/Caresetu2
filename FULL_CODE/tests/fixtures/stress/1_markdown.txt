@@ -1,0 +1,21 @@
+# Discharge note - Chandrapuri District Hospital
+**Patient:** Test Person, 61/M
+**Diagnosis:** Type 2 diabetes with hypertension
+
+## Course
+Admitted with high sugars. Given Inj. Insulin and Inj. Ceftriaxone 1 g IV BD for 3 days.
+
+## Take these at home
+* Tab. Metformin 500 mg - twice daily after meals - for one month
+* Tab. Amlodipine 5 mg - once daily in the morning - lifelong
+* Tab. Paracetamol 650 mg - only if needed for fever
+
+## Stop
+* Tab. Glimepiride 2 mg (sugars were low)
+
+## Come back at once if
+* Sugar below 70 or fainting
+* Chest pain
+
+## Next visit
+* Medicine OPD on 15/05/2026

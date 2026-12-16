@@ -18,17 +18,19 @@
         {% for i in range(r.slots|length) %}{% if r.slots[i] %}
         <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
           <td>{{ r.name }}</td><td class="slotname">{{ slot_header[i] if i < slot_header|length else '' }} · {{ r.slots[i] }}</td>
-          {% for d in days %}<td class="box">☐</td>{% endfor %}</tr>
+          {% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span><br>☐{% else %}☐{% endif %}</td>{% endfor %}</tr>
         {% endif %}{% endfor %}
       {% else %}
         <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
           <td>{{ r.name }} {{ r.dose }}</td><td class="slotname">{{ r.when }}</td>
           {% if r.weekly %}<td colspan="{{ days|length }}" class="box">{{ ui.this_week }}: ☐</td>
-          {% else %}{% for d in days %}<td class="box">{{ '☐' * r.per_day }}</td>{% endfor %}{% endif %}</tr>
+          {% elif r.unclear %}<td colspan="{{ days|length }}" class="unclear">{{ ui.week_unclear }}</td>
+          {% else %}{% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span><br>{{ '☐' * r.per_day }}{% else %}{{ '☐' * r.per_day }}{% endif %}</td>{% endfor %}{% endif %}</tr>
       {% endif %}
     {% endfor %}
     </tbody>
   </table>
+  <p class="note">{{ ui.week_done }}</p>
   {% if sos %}<h2>{{ ui.sos }}</h2>
     <ul>{% for r in sos %}<li><span class="dot" style="background:{{ r.colour }}"></span> {{ r.name }} {{ r.dose }} — {{ r.when }}</li>{% endfor %}</ul>
   {% endif %}

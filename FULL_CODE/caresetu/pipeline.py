@@ -6,7 +6,7 @@ import dataclasses
 import traceback
 from datetime import datetime
 
-from . import config, extras, fields, reference
+from . import config, extras, fields, linefill, reference
 from .accounting import account
 from .advice import fill_advice
 from .care_plan import build_line
@@ -25,6 +25,7 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     norm = normalize(text)
     state["text"] = norm
     sec = split_sections(norm)
+    filled = linefill.fill_missing(sec, norm)
     state["sections"] = sec
     plan.template = sec.template
     hf = header_fields(sec.header)
@@ -34,6 +35,15 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     alarms = []
     if "medications" not in sec.headings:
         alarms.append({"type": "no_medication_section", "detail": "no discharge-medications heading found"})
+    if filled:
+        found = ", ".join(f"{k.replace('_', ' ')} ({n} lines)" for k, n in filled.items())
+        plan.flags.append(
+            Flag(
+                "model_found_lines",
+                "Some section headings were not recognised. The trained line model found these lines: "
+                f"{found}. Check every medicine, stop, warning sign and follow-up against the summary.",
+            )
+        )
     med_lines = classify(sec)
     entries: list[tuple] = []  # (Medicine, MedLine, [taper-step MedLines])
     for ml in med_lines:

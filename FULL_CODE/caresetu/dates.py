@@ -30,8 +30,8 @@ _MON = r"(?:" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")"
 
 # Each pattern: (regex, kind). Numeric dates are always day-first.
 DATE_PATTERNS: list[tuple[re.Pattern, str]] = [
-    (re.compile(r"(?<![\d/.\-])(\d{4})-(\d{2})-(\d{2})(?![\d/.\-])"), "iso"),
-    (re.compile(r"(?<![\d/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/.\-])"), "dmy"),
+    (re.compile(r"(?<![\d/.\-])(\d{4})-(\d{2})-(\d{2})(?![\d/\-]|\.\d)"), "iso"),  # a full stop may end it
+    (re.compile(r"(?<![\d/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/\-]|\.\d)"), "dmy"),
     (
         re.compile(
             r"(?<![\w])(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(" + _MON + r")\.?,?[\s\-]+(\d{4}|\d{2})(?![\d])", re.I

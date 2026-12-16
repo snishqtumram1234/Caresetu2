@@ -1,19 +1,24 @@
 """CareSetu web app: clinician review screen, fridge sheet (EN / HI), weekly tick timetable.
 
 Run from FULL_CODE:   uvicorn app.main:app --reload
-Same engine as the submission (caresetu.pipeline.process).  No database and no login: approvals and pasted
-summaries live in memory for the running process only (demo tool, synthetic data).
+Same engine as the submission (caresetu.pipeline.process). No database and no login (demo tool, synthetic
+data). An approval needs the reviewer's name; approvals are kept in outputs/approvals.json, tied to a
+fingerprint of the summary text (a changed text loses its approval), and every approval or edit is appended
+to outputs/approvals_log.jsonl. Pasted and edited summaries live in memory for the running process only.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 import sys
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -30,9 +35,48 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
+EDITED_FROM: dict[str, tuple[str, str]] = {}  # edited id -> (original id, reviewer)
 APPROVED: dict[
     str, set[str]
 ] = {}  # id -> approved review-item keys (+ "plan" when the whole plan is signed off)
+APPROVAL_INFO: dict[str, dict] = {}  # id -> {"reviewer", "time", "text_sha256"}
+APPROVALS_PATH = config.OUTPUTS_DIR / "approvals.json"
+APPROVAL_LOG = config.OUTPUTS_DIR / "approvals_log.jsonl"
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _log(entry: dict) -> None:
+    APPROVAL_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(APPROVAL_LOG, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def save_approvals() -> None:
+    data = {sid: {**APPROVAL_INFO.get(sid, {}), "keys": sorted(keys)} for sid, keys in APPROVED.items()}
+    APPROVALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    APPROVALS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load_approvals() -> None:
+    """Approvals from disk; one whose summary text has changed since (or is unknown now) is dropped."""
+    if not APPROVALS_PATH.exists():
+        return
+    for sid, rec in json.loads(APPROVALS_PATH.read_text(encoding="utf-8")).items():
+        try:
+            text = _text(sid)
+        except HTTPException:
+            continue
+        if rec.get("text_sha256") != _sha(text):
+            continue
+        APPROVED[sid] = set(rec.get("keys", []))
+        APPROVAL_INFO[sid] = {k: rec[k] for k in ("reviewer", "time", "text_sha256") if k in rec}
 
 
 @lru_cache(maxsize=1)
@@ -117,7 +161,7 @@ def paste(text: str = Form(...)):
 
 
 @app.get("/review/{sid}", response_class=HTMLResponse)
-def review(request: Request, sid: str):
+def review(request: Request, sid: str, error: str = ""):
     res = _result(sid)
     rows = views.med_rows(res, "en")
     return templates.TemplateResponse(
@@ -133,6 +177,10 @@ def review(request: Request, sid: str):
             "remarks": views.remarks(res),
             "approved": APPROVED.get(sid, set()),
             "is_approved": is_approved(sid),
+            "info": APPROVAL_INFO.get(sid, {}),
+            "error": error,
+            "edited_from": EDITED_FROM.get(sid),
+            "text": _text(sid),
             "source": views.highlighted_source(res),
         },
     )
@@ -143,17 +191,48 @@ async def approve(request: Request, sid: str):
     res = _result(sid)
     form = await request.form()
     keys = {item.key for item in views.review_items(res)}
+    reviewer = str(form.get("reviewer", "")).strip()
+    if not reviewer:
+        return RedirectResponse(f"/review/{sid}?error=name", status_code=303)
     ticked = {k for k in form.keys() if k in keys or k == "plan"}
     APPROVED[sid] = ticked
+    APPROVAL_INFO[sid] = {"reviewer": reviewer, "time": _now(), "text_sha256": _sha(_text(sid))}
+    save_approvals()
+    _log(
+        {
+            "action": "approve",
+            "summary_id": sid,
+            "reviewer": reviewer,
+            "time": APPROVAL_INFO[sid]["time"],
+            "ticked": sorted(ticked),
+            "approved": is_approved(sid),
+            "text_sha256": APPROVAL_INFO[sid]["text_sha256"],
+        }
+    )
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
+@app.post("/review/{sid}/edit")
+def edit(sid: str, text: str = Form(...), reviewer: str = Form("")):
+    """The reviewer corrects the source text and the engine runs again; values still come only from text."""
+    _text(sid)  # 404 if unknown
+    if not reviewer.strip():
+        return PlainTextResponse("Type the reviewer's name to edit the summary.", status_code=400)
+    new = f"EDIT-{len(PASTED) + 1:04d}"
+    PASTED[new] = text
+    EDITED_FROM[new] = (sid, reviewer.strip())
+    _log({"action": "edit", "summary_id": new, "from": sid, "reviewer": reviewer.strip(), "time": _now()})
+    return RedirectResponse(f"/review/{new}", status_code=303)
+
+
 @app.get("/sheet/{sid}", response_class=HTMLResponse)
-def sheet(request: Request, sid: str, lang: str = "hi"):
+def sheet(request: Request, sid: str, lang: str = "hi", part: str = "all"):
+    """The fridge sheet: page 1 (front) holds warnings, medicines, stops, pending tests and visits; the back
+    page holds the home advice and word meanings. part=front prints the 1-page sheet only."""
     lang = "en" if lang == "en" else "hi"
     res = _result(sid)
     ctx = views.sheet_model(res, lang)
-    ctx.update({"sid": sid, "approved": is_approved(sid)})
+    ctx.update({"sid": sid, "approved": is_approved(sid), "info": APPROVAL_INFO.get(sid, {}), "part": part})
     return templates.TemplateResponse(request, "sheet.html", ctx)
 
 
@@ -164,3 +243,6 @@ def week(request: Request, sid: str, lang: str = "hi"):
     ctx = views.week_model(res, lang)
     ctx.update({"sid": sid, "approved": is_approved(sid)})
     return templates.TemplateResponse(request, "week.html", ctx)
+
+
+load_approvals()  # approvals saved by an earlier run of the app

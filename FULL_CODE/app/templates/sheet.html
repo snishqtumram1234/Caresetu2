@@ -8,11 +8,13 @@
   <button id="speak">{{ ui.listen }}</button>
   <a class="btn" href="/sheet/{{ sid }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a>
   <a class="btn" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
+  {% if has_back %}<a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}&amp;part={{ 'all' if part == 'front' else 'front' }}">{{ ui.front_only if part != 'front' else ui.with_back }}</a>{% endif %}
 </div>
+<p id="novoice" class="warnbox no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this computer, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
 <article class="sheet" lang="{{ lang }}">
   <header class="sheethead">
     <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>
-    <div class="stamp">✔ {{ ui.approved }}</div>
+    <div class="stamp">✔ {{ ui.approved }}{% if info.reviewer %}<div class="who-ok">{{ info.reviewer }} · {{ info.time[:10] }}</div>{% endif %}</div>
   </header>
 
   <section class="redbox">
@@ -48,33 +50,54 @@
 
   {% if stops %}<section class="stopbox"><h2>✖ {{ ui.stop }}</h2><ul>{% for s in stops %}<li>{{ s }}</li>{% endfor %}</ul></section>{% endif %}
 
+  {% if pending %}<section class="pendingbox"><h2>{{ ui.pending }}</h2><ul>{% for x in pending %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
+  {% if visits %}<section class="visitbox"><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
+  <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}{% if has_back %} · {{ ui.see_back }}{% endif %}</footer>
+
+  {% if has_back and part != 'front' %}<div class="back">
+  <h2 class="backtitle">{{ ui.back_title }}</h2>
   {% if advice %}<section class="advicegrid">{% for title, items in advice %}
     <div class="advicebox"><h2>{{ title }}</h2><ul>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul></div>
   {% endfor %}</section>{% endif %}
 
-  {% if pending %}<section class="pendingbox"><h2>{{ ui.pending }}</h2><ul>{% for x in pending %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
   {% if short_words %}<section class="wordsbox"><h2>{{ ui.short_words }}</h2><ul>{% for x in short_words %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
-
-  {% if visits %}<section><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
-  <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}</footer>
+  </div>{% endif %}
 </article>
 <script>
   // Browser speech synthesis only (no server-side TTS). Uses a hi-IN voice when the browser has one.
+  function withVoices(fn) {
+    // browsers load their voice list after the page: wait for it (at most about 1.5 s)
+    if (window.speechSynthesis.getVoices().length) { fn(); return; }
+    let done = false;
+    const once = function () { if (!done) { done = true; fn(); } };
+    window.speechSynthesis.addEventListener("voiceschanged", once);
+    setTimeout(once, 1500);
+  }
   document.getElementById("speak").addEventListener("click", function () {
-    if (!("speechSynthesis" in window)) { alert("Speech is not available in this browser."); return; }
+    if (!("speechSynthesis" in window)) { document.getElementById("novoice").hidden = false; return; }
+    withVoices(speakNow);
+  });
+  function speakNow() {
     const text = {{ speech_text|tojson }};
     const lang = "{{ 'hi-IN' if lang == 'hi' else 'en-IN' }}";
     window.speechSynthesis.cancel();
     const voices = window.speechSynthesis.getVoices();
+    const base = lang.slice(0, 2);
+    const v = voices.find(function (x) { return x.lang.replace("_", "-") === lang; }) ||
+      voices.find(function (x) { return x.lang.toLowerCase().startsWith(base); });
+    if (!v && (base === "hi" || voices.length)) {
+      // never read Hindi text with an English voice: say so on the page instead
+      document.getElementById("novoice").hidden = false;
+      return;
+    }
     text.split(/\n+/).filter(function (s) { return s.trim(); }).forEach(function (part) {
       const u = new SpeechSynthesisUtterance(part);
       u.lang = lang;
-      const v = voices.find(function (x) { return x.lang === lang; });
       if (v) { u.voice = v; }
       u.rate = 0.9;
       window.speechSynthesis.speak(u);
     });
-  });
+  }
 </script>
 {% endif %}
 {% endblock %}

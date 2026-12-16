@@ -56,6 +56,12 @@ UI = {
         "day": "Day",
         "years": "years",
         "this_week": "once this week",
+        "see_back": "advice on the back",
+        "back_title": "Back of the sheet: advice for home",
+        "front_only": "Print the 1-page sheet only",
+        "with_back": "Show the back page too",
+        "week_done": "— = the course is over: do not take it that day",
+        "week_unclear": "Follow the dose-reduction plan written in your discharge summary; ask your doctor.",
         "pending": "Test results not ready yet",
         "short_words": "Short words used on this sheet",
     },
@@ -82,6 +88,12 @@ UI = {
         "day": "दिन",
         "years": "साल",
         "this_week": "इस हफ़्ते 1 बार",
+        "see_back": "घर के लिए सलाह पीछे के पन्ने पर",
+        "back_title": "पीछे का पन्ना: घर के लिए सलाह",
+        "front_only": "केवल 1 पन्ने की शीट प्रिंट करें",
+        "with_back": "पीछे का पन्ना भी दिखाएँ",
+        "week_done": "— = दवा का कोर्स पूरा हो गया: उस दिन यह दवा न लें",
+        "week_unclear": "खुराक घटाने का प्लान अपनी डिस्चार्ज समरी में देखें और अपने डॉक्टर से पूछें।",
         "pending": "जिन जाँचों की रिपोर्ट अभी नहीं आई",
         "short_words": "इस शीट पर लिखे छोटे शब्दों का मतलब",
     },
@@ -110,6 +122,34 @@ class MedRow:
     notes: list[str] = field(default_factory=list)  # route + extra instructions from the source line
     source_line: str = ""
     flags: list[str] = field(default_factory=list)
+    # 7-day timetable, one mark per day: '' take as usual · a dose ('30 mg') on a taper day · 'done' the
+    # course is over (no box: never adds days the source does not give) · 'unclear' taper not readable
+    day_marks: list[str] = field(default_factory=lambda: [""] * WEEK_DAYS)
+    unclear: bool = False
+
+
+WEEK_DAYS = 7
+
+
+def week_marks(m: Medicine) -> list[str]:
+    """What the 7-day timetable shows for each day of a medicine (day 1 = first day of the course)."""
+    if m.taper_unclear:
+        return ["unclear"] * WEEK_DAYS
+    if m.taper:
+        marks: list[str] = []
+        for step in m.taper:
+            dose = f"{step.dose_value} {step.dose_unit}"
+            if step.duration_days is None:  # this step goes on (till review / lifelong)
+                marks += [dose] * WEEK_DAYS
+                break
+            marks += [dose] * step.duration_days
+        if len(marks) < WEEK_DAYS:  # after the last step: stop if the source says so, else ask
+            marks += ["done" if m.taper_ends_stop else "unclear"] * (WEEK_DAYS - len(marks))
+        return marks[:WEEK_DAYS]
+    if m.duration_type == "days" and m.duration_days:
+        n = min(m.duration_days, WEEK_DAYS)
+        return [""] * n + ["done"] * (WEEK_DAYS - n)
+    return [""] * WEEK_DAYS
 
 
 def review_items(res: Result) -> list[ReviewItem]:
@@ -185,6 +225,8 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
                 weekly=m.frequency_code == "WEEKLY",
                 source_line=m.source_line,
                 flags=[f.message for f in m.flags],
+                day_marks=week_marks(m),
+                unclear=m.taper_unclear,
             )
         )
     return rows
@@ -252,6 +294,7 @@ def sheet_model(res: Result, lang: str) -> dict:
             for x in plan.pending_results
         ],
         "short_words": short_words(res, lang),
+        "has_back": bool(any(items for _, items in advice) or short_words(res, lang)),
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
     }
 
@@ -276,7 +319,7 @@ def week_model(res: Result, lang: str) -> dict:
         "daily": daily,
         "sos": sos,
         "slot_header": slot_header(daily, lang),
-        "days": list(range(1, 8)),
+        "days": list(range(1, WEEK_DAYS + 1)),
     }
 
 

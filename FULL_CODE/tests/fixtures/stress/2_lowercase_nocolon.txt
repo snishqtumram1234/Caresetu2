@@ -1,0 +1,15 @@
+chandrapuri district hospital
+name test person  age 45 f
+diagnosis
+community acquired pneumonia
+hospital course
+treated with inj ceftriaxone 1 g iv bd and oxygen
+medicines
+1. tab azithromycin 500 mg od x 3 days
+2. tab paracetamol 650 mg tds pc x 5 days
+3. syp ascoril 10 ml tds x 5 days
+danger signs
+- breathlessness at rest
+- fever for more than 3 days
+follow up
+- chest opd on 20-05-2026 with chest x-ray

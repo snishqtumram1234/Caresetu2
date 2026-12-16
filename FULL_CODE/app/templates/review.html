@@ -2,6 +2,7 @@
 {% block title %}Review {{ sid }}{% endblock %}
 {% block content %}
 <h1>Clinician review · {{ sid }}</h1>
+{% if edited_from %}<p class="card pendingbox">Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
 <p class="muted">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
 
 <section class="card {% if items %}warnbox{% else %}okbox{% endif %}">
@@ -13,7 +14,10 @@
     {% endfor %}
     <label class="check strong"><input type="checkbox" name="plan" {% if 'plan' in approved %}checked{% endif %}>
       I have compared every medicine, dose, stop and date below with the source summary.</label>
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" value="{{ info.reviewer or '' }}" required></label>
+    {% if error == 'name' %}<p class="warnbox">Type the reviewer's name to save the approval.</p>{% endif %}
     <button type="submit">Save approval</button>
+    {% if info.reviewer %}<span class="muted">Last saved by {{ info.reviewer }} at {{ info.time }}</span>{% endif %}
     {% if is_approved %}
       <span class="stamp">Approved</span>
       <a class="btn" href="/sheet/{{ sid }}?lang=hi">Fridge sheet (Hindi)</a>
@@ -24,6 +28,14 @@
     {% endif %}
   </form>
 </section>
+<details class="card"><summary>Correct the source text and run again</summary>
+  <form method="post" action="/review/{{ sid }}/edit">
+    <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>
+    <textarea name="text" rows="16" style="width:100%">{{ text }}</textarea>
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required></label>
+    <button type="submit">Run again on the corrected text</button>
+  </form>
+</details>
 {% if remarks %}<section class="card pendingbox"><h2>Remarks</h2>
   <ul>{% for r in remarks %}<li>{{ r }}</li>{% endfor %}</ul>
   <p class="muted">For information only: also printed on the fridge sheet; no tick needed.</p></section>{% endif %}

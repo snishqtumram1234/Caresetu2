@@ -1,0 +1,11 @@
+CHANDRAPURI DISTRICT HOSPITAL
+Diagnosis: Acute gastroenteritis
+Medicines to take
+| Drug              | How often | Dose   | Days |
+|-------------------|-----------|--------|------|
+| Tab. Pantoprazole | OD        | 40 mg  | 7    |
+| Tab. Ondansetron  | SOS       | 4 mg   | 3    |
+When to return
+- Blood in stools
+Next appointment
+- Medicine OPD on 10/06/2026

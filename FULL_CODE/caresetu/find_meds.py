@@ -25,8 +25,23 @@ from .models import Medicine, StopItem
 from .sections import Line, Sections
 
 TABLE_COLUMNS = ["no", "medicine", "dose", "route", "frequency", "duration", "instructions"]
+# header names -> column; a table whose header has another name raises an alarm instead of a guess
+COLUMN_NAMES = {
+    "no": ["no", "no.", "s.no", "s. no", "sl", "sl.", "sr", "sr.", "#"],
+    "medicine": ["medicine", "medicines", "drug", "drugs", "name", "medication", "drug name", "tablet"],
+    "dose": ["dose", "dosage", "strength", "how much"],
+    "route": ["route"],
+    "frequency": ["frequency", "freq", "how often", "when", "times"],
+    "duration": ["duration", "how long", "for", "period", "days"],
+    "instructions": ["instructions", "remarks", "notes", "comments", "advice", "instruction"],
+}
+_COLUMN_OF = {n: col for col, names in COLUMN_NAMES.items() for n in names}
 
-_BULLET_RE = re.compile(r"^\s*(?:\d{1,2}[.)]\s+|[-•*]\s+)")
+# list numbering and bullets: '1.', '2)', '(13)', '(a)', 'a)', 'iv.', '-', '•', '*' (a single letter with a
+# dot is not stripped: 'T. Dolo' is a dose form)
+_BULLET_RE = re.compile(
+    r"^\s*(?:\(?\d{1,2}[.)]\s+|\(?[a-z]\)\s+|\(?(?:ii|iii|iv|vi|vii|viii|ix)[.)]\s+|[-•*]\s+)", re.I
+)
 _STOP_RE = re.compile(r"^(?:STOP|Stop|stop)\b[\s:]*")
 _NEG_VERB = r"(?:do\s*n[o'’]?t|don['’]?t|never)\s+(?:take|give|use|continue|restart|resume|start)"
 # a line that starts by telling the patient to stop the medicine: as clear as 'STOP'
@@ -182,10 +197,16 @@ def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLin
         return MedLine("nonmed", ln, raw, note="table border")
     if raw.startswith("|"):
         cells = table_cells(raw)
-        if cells and cells[0].lower() == "no":
-            return MedLine("nonmed", ln, raw, note="table header")
-        padded = (cells + [""] * len(TABLE_COLUMNS))[: len(TABLE_COLUMNS)]
-        row = dict(zip(TABLE_COLUMNS, padded, strict=True))
+        names = [c.lower().strip() for c in cells]
+        if not first_drug(raw) and sum(n in _COLUMN_OF for n in names) >= 2:
+            unknown = [c for c, n in zip(cells, names, strict=True) if c and n not in _COLUMN_OF]
+            cols = {f"col{i}": _COLUMN_OF.get(n, "?") for i, n in enumerate(names)}
+            if unknown:
+                return MedLine(
+                    "nonmed", ln, raw, cells=cols, note=f"unknown table column: {', '.join(unknown)}"
+                )
+            return MedLine("nonmed", ln, raw, cells=cols, note="table header")
+        row = _table_row(cells, prev)
         if not row["no"] and re.match(r"^then\b", row["medicine"], re.I):
             return MedLine("taper_step", ln, raw, cells=row)
         lead = _STOP_LEAD_RE.match(row["medicine"]) or _HOLD_LEAD_RE.match(row["medicine"])
@@ -219,6 +240,26 @@ def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLin
     hit = first_drug(text)
     ml = MedLine("medicine", ln, text, generic=hit.generic if hit else None)
     return _negation_check(ml, text[hit.end :] if hit else text)
+
+
+def _table_row(cells: list[str], prev: list[MedLine]) -> dict[str, str]:
+    """Cells -> {column: text}, by the names of the nearest table header above (pack order if none)."""
+    header = next(
+        (p for p in reversed(prev) if p.note.startswith(("table header", "unknown table column"))), None
+    )
+    if header is None or not header.cells:
+        padded = (cells + [""] * len(TABLE_COLUMNS))[: len(TABLE_COLUMNS)]
+        return dict(zip(TABLE_COLUMNS, padded, strict=True))
+    row = dict.fromkeys(TABLE_COLUMNS, "")
+    for i, cell in enumerate(cells):
+        col = header.cells.get(f"col{i}", "?")
+        if col == "?" or not cell:
+            continue
+        name = table_cells(header.line.text)[i].lower().strip()
+        if col == "duration" and name == "days" and re.fullmatch(r"\d+", cell):
+            cell = f"{cell} days"  # a 'Days' column holds the count only
+        row[col] = f"{row[col]} {cell}".strip()
+    return row
 
 
 def _negation_check(ml: MedLine, after_name: str) -> MedLine:
