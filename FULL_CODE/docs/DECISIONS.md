@@ -27,3 +27,6 @@
 | 2026-12-16 | 10 | Hospital name translated through a small place-name table, else kept in Latin | Only one fictional hospital in the pack; a table entry, not a rule tied to one summary. |
 | 2026-12-16 | 11 | No holdout-specific fixes | Holdout scored 1.0 at first read; every failure bucket empty, so there was nothing to generalise from. |
 | 2026-12-16 | 11 | make_submission.py validates its own output (ids, UTF-8, official format + translation checks) and exits 1 on any problem | The submission file is the one artefact that cannot be wrong. |
+| 2026-12-16 | 12 | Approvals kept in memory per running process | CLAUDE.md forbids databases and logins; this is a demo / review tool on synthetic data. A real deployment would need an audited store. |
+| 2026-12-16 | 12 | Fridge-sheet slot ticks only from a stated slot pattern or per-meal insulin doses; otherwise the frequency in words | Never invent a time of day the source did not give. |
+| 2026-12-16 | 12 | Small inline script only for print and browser speech synthesis | No JS framework (CLAUDE.md §3); speech runs in the browser, no server TTS. |

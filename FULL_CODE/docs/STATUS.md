@@ -2,6 +2,26 @@
 
 Newest entry first. Read this first.
 
+## Chunk 12 — Web app: clinician review + fridge sheet (2026-12-16) — DONE
+- FastAPI + Jinja2 + one CSS file (`FULL_CODE/app/`), same `pipeline.process()` as the submission; no database,
+  no login (approvals and pasted texts live in memory). Start: `cd FULL_CODE` then `python -m uvicorn app.main:app`.
+- `/` open by id (dev / test / unlabelled) or paste a summary. `/review/<id>`: source left (medicine lines green,
+  stop lines red), plan right (each medicine with its source line and flags), flags + accounting alarms on top;
+  the clinician ticks every flagged item and a final "I have compared…" box before the sheet unlocks.
+  `/sheet/<id>?lang=hi|en`: A4 print sheet (print CSS, ≥ 14 pt): red warning box first, colour dot per medicine,
+  slot ticks only when the source gives slots, food timing, how long, stop box, visits, phone placeholder,
+  approval stamp, "Listen" button (browser speech synthesis, hi-IN voice if present). `/week/<id>`: 7-day tick
+  table (slot rows, or as many boxes a day as doses; weekly = one box; SOS medicines listed apart).
+  Locked pages show "NOT YET APPROVED" and no medicine content.
+- Checked in the browser pane on H2S-9U1YB63F (inhalers, prednisolone taper, SOS with daily max, stop line):
+  review highlights 4 medicine lines + 1 stop line; Hindi sheet and week page render correctly. Fixed after
+  looking: age unit on the sheet; twice-a-day medicines without slots now get 2 boxes a day on the week page.
+- Saved pages: `outputs/app_pages/H2S-9U1YB63F_{review,sheet_locked,sheet_hi,sheet_en,week_hi,week_en}.html`
+  and the same for H2S-00WCDYNM (`python FULL_CODE/scripts/save_app_pages.py <id>`).
+- Tests: 416 passed (6 app tests: every route 200, medicines shown, approval gate, SOS apart, 404); ruff clean;
+  build-150 still 1.0000.
+- Next: Chunk 13 — docs for judges.
+
 ## Chunk 11 — Full scoring and hardening (2026-12-16) — DONE (fix rounds used: 0 of 8)
 - **T-build met** (build-150 PRIMARY 1.0000, 0 penalties), **T-hold met** (holdout-50 1.0000, 0 penalties),
   **T-all met** (2,000 summaries: 0 crashes, 0 accounting alarms). Official command line on dev-200

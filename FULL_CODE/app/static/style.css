@@ -1,0 +1,92 @@
+/* CareSetu 2.0 — one stylesheet: screen + A4 print. Large type on the sheet (>= 14 pt in print). */
+:root {
+  --ink: #1b1f24;
+  --muted: #5b6470;
+  --line: #d6dbe1;
+  --bg: #f6f7f9;
+  --accent: #0b6e4f;
+  --red: #b3261e;
+  --redbg: #fdecea;
+  --amber: #8a5a00;
+  --amberbg: #fff4dc;
+  --greenbg: #e8f5ee;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 "Segoe UI", "Noto Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+       color: var(--ink); background: var(--bg); }
+main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
+h1 { font-size: 1.6rem; margin: 8px 0; }
+h2 { font-size: 1.2rem; margin: 4px 0 8px; }
+h3 { font-size: 1rem; margin: 14px 0 4px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.topbar { display: flex; gap: 16px; align-items: baseline; padding: 10px 20px; background: #fff;
+          border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; text-decoration: none; font-size: 1.15rem; }
+.tag { color: var(--muted); font-size: .85rem; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cols.review { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0; }
+.warnbox { background: var(--amberbg); border-color: #e9c46a; }
+.okbox { background: var(--greenbg); border-color: #9fd3b5; }
+label { display: block; font-weight: 600; margin: 8px 0 4px; }
+label.check { font-weight: 400; display: flex; gap: 8px; align-items: flex-start; }
+label.check.strong { font-weight: 600; margin-top: 12px; }
+input[type=text], input:not([type]), textarea { width: 100%; padding: 8px; border: 1px solid var(--line);
+  border-radius: 6px; font: inherit; }
+button, .btn { display: inline-block; margin: 8px 6px 0 0; padding: 8px 14px; border: 0; border-radius: 6px;
+  background: var(--accent); color: #fff; font: inherit; cursor: pointer; text-decoration: none; }
+.badge { display: inline-block; font-size: .75rem; padding: 1px 6px; border-radius: 4px; background: #eee; }
+.badge.flag { background: var(--amberbg); color: var(--amber); }
+.badge.alarm { background: var(--redbg); color: var(--red); }
+.stamp { display: inline-block; border: 2px solid var(--accent); color: var(--accent); font-weight: 700;
+  padding: 2px 10px; border-radius: 6px; transform: rotate(-2deg); }
+.idlist { columns: 2; font-family: monospace; }
+.source pre { white-space: pre-wrap; font-size: .82rem; max-height: 80vh; overflow: auto; margin: 0; }
+.ln { display: block; }
+.ln i { display: inline-block; width: 2.6em; color: #9aa3ad; font-style: normal; user-select: none; }
+.ln.medsec { background: #f1f8f4; }
+.ln.med { background: #c9ecd7; font-weight: 600; }
+.ln.stop { background: #f9d6d3; font-weight: 600; }
+.src { font-family: monospace; font-size: .75rem; color: var(--muted); }
+.plain { white-space: pre-wrap; font-size: .85rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; }
+.dot.big { width: 26px; height: 26px; }
+
+/* fridge sheet */
+.sheetpage main { max-width: 900px; }
+.toolbar { margin: 8px 0 12px; }
+.sheet { background: #fff; padding: 18px 22px; border: 1px solid var(--line); font-size: 18px; }
+.sheethead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sheethead h1 { font-size: 1.5rem; margin: 0; }
+.who { font-size: 1.1rem; }
+.redbox { border: 3px solid var(--red); background: var(--redbg); border-radius: 8px; padding: 8px 14px; margin: 12px 0; }
+.redbox h2 { color: var(--red); }
+.redbox ul { margin: 4px 0; padding-left: 22px; }
+.phone { font-weight: 700; margin-top: 6px; }
+.sheetmeds th { background: #eef1f4; }
+.sheetmeds td, .sheetmeds th { border: 1px solid var(--line); }
+.sheetmeds .slot { text-align: center; font-size: 1.2rem; font-weight: 700; min-width: 3.2em; }
+.sheetmeds .name { font-weight: 700; }
+.whenwords { text-align: center; font-style: italic; }
+.stopbox { border: 2px dashed var(--red); border-radius: 8px; padding: 6px 14px; margin: 12px 0; }
+.stopbox h2 { color: var(--red); }
+.visits li { margin: 4px 0; }
+.note { font-weight: 600; }
+.sheetfoot { margin-top: 14px; font-size: .8rem; color: var(--muted); }
+.week td.box { text-align: center; font-size: 1.4rem; }
+.week .slotname { font-size: .9rem; color: var(--muted); }
+
+@media (max-width: 800px) { .cols, .cols.review { grid-template-columns: 1fr; } }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff; font-size: 14pt; }
+  .no-print, .toolbar { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .sheet { border: 0; padding: 0; font-size: 14pt; }
+  .redbox, .stopbox, .dot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  tr { break-inside: avoid; }
+}

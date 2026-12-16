@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.week }}{% endblock %}
+{% block bodyclass %}sheetpage{% endblock %}
+{% block content %}
+{% if not approved %}{% include "locked.html" %}{% else %}
+<div class="toolbar no-print">
+  <button onclick="window.print()">{{ ui.print }}</button>
+  <a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}">{{ ui.title }}</a>
+  <a class="btn" href="/week/{{ sid }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a>
+</div>
+<article class="sheet" lang="{{ lang }}">
+  <h1>{{ ui.week }} · {{ patient }}</h1>
+  <table class="week">
+    <thead><tr><th></th><th>{{ ui.medicine }}</th><th></th>{% for d in days %}<th>{{ ui.day }} {{ d }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in daily %}
+      {% if r.slots %}
+        {% for i in range(r.slots|length) %}{% if r.slots[i] %}
+        <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
+          <td>{{ r.name }}</td><td class="slotname">{{ slot_header[i] if i < slot_header|length else '' }} · {{ r.slots[i] }}</td>
+          {% for d in days %}<td class="box">☐</td>{% endfor %}</tr>
+        {% endif %}{% endfor %}
+      {% else %}
+        <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
+          <td>{{ r.name }} {{ r.dose }}</td><td class="slotname">{{ r.when }}</td>
+          {% if r.weekly %}<td colspan="{{ days|length }}" class="box">{{ ui.this_week }}: ☐</td>
+          {% else %}{% for d in days %}<td class="box">{{ '☐' * r.per_day }}</td>{% endfor %}{% endif %}</tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if sos %}<h2>{{ ui.sos }}</h2>
+    <ul>{% for r in sos %}<li><span class="dot" style="background:{{ r.colour }}"></span> {{ r.name }} {{ r.dose }} — {{ r.when }}</li>{% endfor %}</ul>
+  {% endif %}
+</article>
+{% endif %}
+{% endblock %}

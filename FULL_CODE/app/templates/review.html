@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Review {{ sid }}{% endblock %}
+{% block content %}
+<h1>Clinician review · {{ sid }}</h1>
+<p class="muted">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
+
+<section class="card {% if items %}warnbox{% else %}okbox{% endif %}">
+  <h2>{% if items %}{{ items|length }} item(s) need your check{% else %}No engine flags or accounting alarms{% endif %}</h2>
+  <form method="post" action="/review/{{ sid }}/approve">
+    {% for it in items %}
+      <label class="check"><input type="checkbox" name="{{ it.key }}" {% if it.key in approved %}checked{% endif %}>
+        <span class="badge {{ it.kind }}">{{ it.kind }}</span> {{ it.text }}</label>
+    {% endfor %}
+    <label class="check strong"><input type="checkbox" name="plan" {% if 'plan' in approved %}checked{% endif %}>
+      I have compared every medicine, dose, stop and date below with the source summary.</label>
+    <button type="submit">Save approval</button>
+    {% if is_approved %}
+      <span class="stamp">Approved</span>
+      <a class="btn" href="/sheet/{{ sid }}?lang=hi">Fridge sheet (Hindi)</a>
+      <a class="btn" href="/sheet/{{ sid }}?lang=en">Fridge sheet (English)</a>
+      <a class="btn" href="/week/{{ sid }}?lang=hi">Week timetable</a>
+    {% else %}
+      <span class="muted">The fridge sheet unlocks after every item above and the final box are ticked.</span>
+    {% endif %}
+  </form>
+</section>
+
+<div class="cols review">
+  <section class="card source">
+    <h2>Source summary</h2>
+    <pre>{% for ln in source %}<span class="ln {{ ln.cls }}"><i>{{ ln.no }}</i>{{ ln.text }}</span>
+{% endfor %}</pre>
+  </section>
+  <section class="card">
+    <h2>Medicines ({{ rows|length }})</h2>
+    <table class="meds">
+      <thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Food</th><th>How long</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
+          <td><b>{{ r.name }}</b><div class="src">source: {{ r.source_line }}</div>
+            {% for f in r.flags %}<div class="badge flag">{{ f }}</div>{% endfor %}</td>
+          <td>{{ r.dose }}</td>
+          <td>{% if r.slots %}{{ r.slots|join(' · ') }}<br>{% endif %}{{ r.when }}</td>
+          <td>{{ r.food }}</td><td>{{ r.how_long }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if plan.continue_previous %}<p><b>Continue previous:</b> {{ plan.continue_previous }}</p>{% endif %}
+    {% if line.care_plan.stop_medicines %}<h3>Stop</h3><ul>{% for s in line.care_plan.stop_medicines %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    <h3>Follow-up</h3><ul>{% for f in line.care_plan.follow_ups %}<li>{{ f.date }} · {{ f.with_whom }} · {{ f.purpose }}</li>{% endfor %}</ul>
+    <h3>Warning signs</h3><ul>{% for w in plan.warning_signs %}<li>{{ w }}</li>{% endfor %}</ul>
+    <details><summary>Patient text (English) · readability FK {{ line.readability.score }}</summary><pre class="plain">{{ line.plain_text_en }}</pre></details>
+    <details><summary>Patient text (Hindi)</summary><pre class="plain" lang="hi">{{ line.translation.text }}</pre></details>
+  </section>
+</div>
+{% endblock %}

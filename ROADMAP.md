@@ -196,7 +196,7 @@ average FK ≤ 8. **Fix-round cap: 5.**
 
 ## Phase D — Product and judging
 
-### [ ] Chunk 12 — Web app (clinician review + fridge sheet)
+### [x] Chunk 12 — Web app (clinician review + fridge sheet)
 **Goal:** a simple, demo-ready app using the same `pipeline.process()`.
 **Steps:**
 1. FastAPI + Jinja2 (`FULL_CODE/app/`). Pages:

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="{{ lang|default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}CareSetu 2.0{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<header class="topbar no-print">
+  <a class="brand" href="/">CareSetu 2.0</a>
+  <span class="tag">clinician-assisting discharge care plans · synthetic data · not medical advice</span>
+</header>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

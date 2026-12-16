@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Open a discharge summary</h1>
+<p class="muted">{{ n_total }} summaries loaded from the official pack. The engine is deterministic rules only:
+every medicine, dose and date comes from the summary. A clinician reviews and approves before anything is printed.</p>
+<div class="cols">
+  <form class="card" method="post" action="/open">
+    <h2>By summary id</h2>
+    <label for="sid">Summary id</label>
+    <input id="sid" name="summary_id" list="ids" placeholder="H2S-..." required>
+    <datalist id="ids">
+      {% for split, ids in splits.items() %}{% for i in ids %}<option value="{{ i }}">{{ split }}</option>{% endfor %}{% endfor %}
+    </datalist>
+    <button type="submit">Open review</button>
+    {% for split, ids in splits.items() %}
+      <details><summary>{{ split }} ({{ ids|length }} shown)</summary>
+        <ul class="idlist">{% for i in ids[:30] %}<li><a href="/review/{{ i }}">{{ i }}</a></li>{% endfor %}</ul>
+      </details>
+    {% endfor %}
+  </form>
+  <form class="card" method="post" action="/paste">
+    <h2>Paste a summary</h2>
+    <label for="text">Plain-text discharge summary</label>
+    <textarea id="text" name="text" rows="16" required></textarea>
+    <button type="submit">Build care plan</button>
+  </form>
+</div>
+{% endblock %}

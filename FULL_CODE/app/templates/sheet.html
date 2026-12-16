@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.title }}{% endblock %}
+{% block bodyclass %}sheetpage{% endblock %}
+{% block content %}
+{% if not approved %}{% include "locked.html" %}{% else %}
+<div class="toolbar no-print">
+  <button onclick="window.print()">{{ ui.print }}</button>
+  <button id="speak">{{ ui.listen }}</button>
+  <a class="btn" href="/sheet/{{ sid }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a>
+  <a class="btn" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
+</div>
+<article class="sheet" lang="{{ lang }}">
+  <header class="sheethead">
+    <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>
+    <div class="stamp">✔ {{ ui.approved }}</div>
+  </header>
+
+  <section class="redbox">
+    <h2>⚠ {{ ui.warning }}</h2>
+    <ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+    <div class="phone">{{ ui.phone }}</div>
+  </section>
+
+  <section>
+    <h2>{{ ui.medicines }}</h2>
+    <table class="sheetmeds">
+      <thead><tr><th></th><th>{{ ui.medicine }}</th><th>{{ ui.how_much }}</th>
+        {% for s in slot_header %}<th class="slot">{{ s }}</th>{% endfor %}
+        <th>{{ ui.food }}</th><th>{{ ui.how_long }}</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td><span class="dot big" style="background:{{ r.colour }}"></span></td>
+          <td class="name">{{ r.name }}</td>
+          <td>{{ r.dose }}</td>
+          {% if r.slots %}
+            {% for i in range(slot_header|length) %}<td class="slot">{{ r.slots[i] if i < r.slots|length else '' }}</td>{% endfor %}
+          {% else %}
+            <td colspan="{{ slot_header|length }}" class="whenwords">{{ r.when }}</td>
+          {% endif %}
+          <td>{{ r.food }}</td><td>{{ r.how_long }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if continue_previous %}<p class="note">{{ continue_previous }}</p>{% endif %}
+  </section>
+
+  {% if stops %}<section class="stopbox"><h2>✖ {{ ui.stop }}</h2><ul>{% for s in stops %}<li>{{ s }}</li>{% endfor %}</ul></section>{% endif %}
+
+  {% if visits %}<section><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
+  <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}</footer>
+</article>
+<script>
+  // Browser speech synthesis only (no server-side TTS). Uses a hi-IN voice when the browser has one.
+  document.getElementById("speak").addEventListener("click", function () {
+    if (!("speechSynthesis" in window)) { alert("Speech is not available in this browser."); return; }
+    const text = {{ speech_text|tojson }};
+    const lang = "{{ 'hi-IN' if lang == 'hi' else 'en-IN' }}";
+    window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices();
+    text.split(/\n+/).filter(function (s) { return s.trim(); }).forEach(function (part) {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = lang;
+      const v = voices.find(function (x) { return x.lang === lang; });
+      if (v) { u.voice = v; }
+      u.rate = 0.9;
+      window.speechSynthesis.speak(u);
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}
