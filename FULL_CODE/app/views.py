@@ -108,13 +108,17 @@ class MedRow:
 
 
 def review_items(res: Result) -> list[ReviewItem]:
-    items = [ReviewItem(f"flag-{i}", "flag", f.message) for i, f in enumerate(res.flags)]
+    """Plan-level flags, per-medicine flags (each once, named by medicine) and accounting alarms."""
+    items = [ReviewItem(f"flag-{i}", "flag", f.message) for i, f in enumerate(res.flags) if not f.medicine]
     for m in res.plan.medicines:
         for j, f in enumerate(m.flags):
             items.append(ReviewItem(f"med-{m.generic}-{j}", "flag", f"{m.generic}: {f.message}"))
     for i, a in enumerate(res.accounting.get("alarms", [])):
+        where = f"line {a['line']}: " if a.get("line") is not None else ""
         items.append(
-            ReviewItem(f"alarm-{i}", "alarm", f"{a.get('type')}: {a.get('line') or a.get('detail') or ''}")
+            ReviewItem(
+                f"alarm-{i}", "alarm", f"{a.get('type')} - {where}{a.get('text') or a.get('detail') or ''}"
+            )
         )
     return items
 
@@ -180,13 +184,13 @@ def sheet_model(res: Result, lang: str) -> dict:
     if lang == "hi":
         warnings = [writer_hi.advice_hi(x, missing) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
-        stops = [line.lstrip("- ").strip() for s in plan.stops for line in writer_hi.stop_hi(s, take)[:1]]
+        stops = [" ".join(x.strip().lstrip("- ") for x in writer_hi.stop_hi(s, take)) for s in plan.stops]
         visits = [writer_hi.follow_up_hi(f).lstrip("- ") for f in plan.follow_ups]
         cont = writer_hi.continue_hi(plan.continue_previous) if plan.continue_previous else None
     else:
         warnings = [plain_en.sentence(x) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
-        stops = [line.lstrip("- ").strip() for s in plan.stops for line in writer_en.stop_line(s, take)[:1]]
+        stops = [" ".join(x.strip().lstrip("- ") for x in writer_en.stop_line(s, take)) for s in plan.stops]
         visits = [writer_en.follow_up_line(f).lstrip("- ") for f in plan.follow_ups]
         cont = (
             writer_en.continue_line(plan.continue_previous).lstrip("- ") if plan.continue_previous else None

@@ -81,3 +81,18 @@ def test_pack_summary_end_to_end(client):
     assert r.status_code == 200
     for m in res.plan.medicines:
         assert main.views.cp.display_name(m) in r.text
+
+
+def test_flagged_items_must_all_be_ticked(client):
+    r = client.post(
+        "/paste",
+        data={"text": "Rx on discharge:\n1. T. Nonexistentium 10 mg OD x 5/7\n2. T. Pan 40 OD\n"},
+        follow_redirects=False,
+    )
+    sid = r.headers["location"].rsplit("/", 1)[1]
+    items = main.views.review_items(main._result(sid))
+    assert any(it.kind == "alarm" for it in items) and any(it.kind == "flag" for it in items)
+    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # sign-off without ticking the items
+    assert "NOT YET APPROVED" in client.get(f"/sheet/{sid}?lang=en").text
+    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
+    assert "Pantoprazole" in client.get(f"/sheet/{sid}?lang=en").text

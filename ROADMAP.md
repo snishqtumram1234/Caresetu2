@@ -216,7 +216,7 @@ average FK ≤ 8. **Fix-round cap: 5.**
 **Done when:** `uvicorn app.main:app` (from FULL_CODE) serves all pages; tests pass;
 screenshots described in STATUS.md (paths of saved HTML outputs in `outputs/`).
 
-### [ ] Chunk 13 — Docs for judges
+### [x] Chunk 13 — Docs for judges
 **Goal:** everything the rubric reads, written clearly.
 **Steps:** write
 - `README.md` (repo root): what it is, setup (venv, requirements), where to put the pack

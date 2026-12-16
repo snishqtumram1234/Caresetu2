@@ -2,6 +2,21 @@
 
 Newest entry first. Read this first.
 
+## Chunk 13 — Docs for judges (2026-12-16) — DONE
+- `README.md` (repo root): what it is, results table, layout, setup, getting the pack, every command, web app,
+  architecture, limitations. `docs/ASSUMPTIONS.md` (framing, why rules, what we infer / never infer),
+  `docs/RESPONSIBILITY.md` (approval gate, flags and alarms table, escalation, limits), `docs/DEMO_SCRIPT.md`
+  (5-minute demo on H2S-9U1YB63F; quotes checked against the source), `docs/SCORES.md` final.
+- New `scripts/get_pack.py`: downloads / unpacks the official zip into the repo root with Python only; writes
+  the pack README as PACK_README.md (never over our README); refuses unsafe paths (tested).
+- Every README command run as written: get_pack (with the local zip), make_submission (valid, file unchanged),
+  official dev commands (1.0000), pytest, score_dev, check_all, uvicorn from FULL_CODE (page 200 OK).
+  Fresh venv + download are run in Chunk 14's fresh-clone test.
+- App fixes found while writing the demo: stop box now shows the reason; review list shows each flag once
+  (medicine flags were listed twice) and alarms with their line text. New test: the gate stays locked until
+  every flag and alarm is ticked.
+- Tests: 419 passed; ruff clean. Next: Chunk 14 — final packaging check.
+
 ## Chunk 12 — Web app: clinician review + fridge sheet (2026-12-16) — DONE
 - FastAPI + Jinja2 + one CSS file (`FULL_CODE/app/`), same `pipeline.process()` as the submission; no database,
   no login (approvals and pasted texts live in memory). Start: `cd FULL_CODE` then `python -m uvicorn app.main:app`.

@@ -30,3 +30,4 @@
 | 2026-12-16 | 12 | Approvals kept in memory per running process | CLAUDE.md forbids databases and logins; this is a demo / review tool on synthetic data. A real deployment would need an audited store. |
 | 2026-12-16 | 12 | Fridge-sheet slot ticks only from a stated slot pattern or per-meal insulin doses; otherwise the frequency in words | Never invent a time of day the source did not give. |
 | 2026-12-16 | 12 | Small inline script only for print and browser speech synthesis | No JS framework (CLAUDE.md §3); speech runs in the browser, no server TTS. |
+| 2026-12-16 | 13 | Added scripts/get_pack.py (not listed in ROADMAP) | README must give a working way to put the pack in place; unzipping naively would overwrite our README.md with the pack's. Pure Python, as CLAUDE.md §7 asks. |
