@@ -43,6 +43,7 @@ class Medicine:
     duration_days: int | None = None
     duration_as_written: str | None = None
     taper: list[TaperStep] | None = None
+    taper_ends_stop: bool = False  # the taper is written to end with 'then stop'
     is_sos: bool = False
     sos_indication_as_written: str | None = None
     max_per_day: str | None = None  # e.g. "max 4 doses/day" as written
@@ -90,6 +91,7 @@ class Plan:
     wound_care: list[str] = field(default_factory=list)
     other_advice: list[str] = field(default_factory=list)
     follow_ups: list[FollowUp] = field(default_factory=list)
+    pending_results: list[str] = field(default_factory=list)  # tests not ready at discharge, as written
     emergency_line: str | None = None
     flags: list[Flag] = field(default_factory=list)
 

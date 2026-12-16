@@ -143,3 +143,24 @@ def test_samples_slider_shows_ten_random_summaries(client):
     assert "Plain-English plan" in r.text and "Hindi plan" in r.text
     assert r.text == client.get("/samples?n=10&seed=7").text  # same seed, same set
     assert "/samples?n=10" in client.get("/").text
+
+
+NOTES_PASTE = """Investigations:
+  * Hb 12 g/dl; HPE: awaited
+Rx on discharge:
+1. Tab. Prednisolone 40 mg OD x 5 days, then 20 mg OD x 3 days, then stop
+2. Inh. Salbutamol (100 mcg) 2 puffs SOS for wheeze (max 8 puffs/day)
+"""
+
+
+def test_sheet_shows_taper_steps_strength_and_pending_result(client):
+    r = client.post("/paste", data={"text": NOTES_PASTE}, follow_redirects=False)
+    sid = r.headers["location"].rsplit("/", 1)[1]
+    texts = [it.text for it in main.views.review_items(main._result(sid))]
+    assert any("HPE" in t for t in texts)  # clinician must tick the pending result
+    _approve_all(client, sid)
+    en = client.get(f"/sheet/{sid}?lang=en").text
+    assert "40 mg for 5 days → 20 mg for 3 days → then stop" in en
+    assert "Strength on the pack: 100 mcg" in en and "not ready when you left hospital" in en
+    hi = client.get(f"/sheet/{sid}?lang=hi").text
+    assert "40 mg 5 दिन → 20 mg 3 दिन" in hi and "100 mcg" in hi and "रिपोर्ट नहीं आई" in hi

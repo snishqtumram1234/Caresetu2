@@ -8,6 +8,18 @@
 2. Push to GitHub yourself (no remote was added; nothing was pushed). Tags: chunk-00 … chunk-14, v2.0.
 3. Optional: add a LICENSE file at the top level (allowed by the rules; none added).
 
+**Fridge-sheet audit fixes (2026-12-16, tag v2.2).** A read-only audit of all 2,000 summaries
+(outputs/audit/) found three gaps; all fixed in `caresetu/sheet_notes.py` (EN + HI, numbers only from the source):
+- Taper step days on the sheet ("How to step down: 40 mg for 5 days → 30 mg for 3 days → … → then stop"): 87 tapers
+  (12 table tapers now also read "then stop" from their last row).
+- Product strength exactly as written ("Strength on the pack: 6/200 mcg", "0.5%", "Iron 60 mg + Folic acid 500 mcg",
+  "Budamate 200"): 546 medicines. Never taken from the drug reference; not shown if the line does not write it.
+- Tests not ready at discharge ("HPE: awaited", 200 summaries): stated as a fact in a "Test results not ready yet"
+  box, plus a `pending_result` review flag the clinician must tick. No instruction is added.
+- Checks: dev 200 still 1.0000, 0 penalties; 2,000 summaries 0 crashes / alarms, Hindi all pass; 458 tests.
+  Submission: only the unscored `flags` field changed (30 test lines get the pending-result flag).
+- Not fixed (judged minor): diagnosis not on the sheet; "ER" dropped from 70 generic names; "(POD n)" dropped.
+
 **Post-v2.0 fix (2026-12-16, tag v2.1) — two gaps found by reading a test fridge sheet by eye:**
 - Bracket instructions after a medicine were parsed but never written: 1,281 of them in the 2,000 summaries
   (e.g. "under the tongue …, may repeat every 5 min, max 3", "dose as per INR", "keep 4 h apart from calcium /

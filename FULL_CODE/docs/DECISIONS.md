@@ -36,3 +36,6 @@
 | 2026-12-16 | post-14 | Bracket extra instructions written from a rule table (extras.py); unknown ones kept + flagged | CLAUDE.md §2: never drop an instruction. The scorer does not check them, so the 1.0 score hid the gap. |
 | 2026-12-16 | post-14 | 'BBF' not mapped to a timing | Not in the pack glossary or any of the 2,000 summaries; guessing would invent meaning. It is flagged for the clinician instead. |
 | 2026-12-16 | post-14 | New tag v2.1 instead of moving v2.0 | Tags are history; v2.0 stays as it was. |
+| 2026-12-16 | post-14 | Sheet-only notes for taper steps, strength, pending tests (sheet_notes.py) | The scorer reads amounts in name/dose fields as the dose, so strengths stay out of the scored fields. |
+| 2026-12-16 | post-14 | Strength shown only when written on the line; brand numbers shown as written ('Budamate 200') | A strength from the drug reference would be a number the summary did not state. |
+| 2026-12-16 | post-14 | Pending test stated as a fact + review flag, no 'ask at your visit' | The summary gives no instruction about it; the clinician decides what to tell the patient. |

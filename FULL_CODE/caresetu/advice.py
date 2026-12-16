@@ -12,6 +12,7 @@ from .dates import find_dates
 from .find_meds import strip_bullet
 from .models import FollowUp, Plan
 from .sections import Line, Sections
+from .sheet_notes import find_pending
 
 _WEEKDAY = r"\((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\)"
 _BRING_RE = re.compile(r"[;.,]?\s*(?:Please\s+bring|bring(?:\s+reports)?|Bring)\s*:\s*(.+?)\.?\s*$", re.I)
@@ -109,5 +110,8 @@ def fill_advice(plan: Plan, sections: Sections) -> None:
     plan.wound_care = lists["wound_care"]
     plan.other_advice = lists["other_advice"]
     plan.follow_ups = follow_ups(sections)
+    plan.pending_results = find_pending(
+        [ln.text for k in ("investigations", "course", "condition") for ln in sections.get(k)]
+    )
     foot = [ln.text.strip() for ln in sections.get("footer") if not ln.text.strip().lower().startswith("dr")]
     plan.emergency_line = foot[0] if foot else None

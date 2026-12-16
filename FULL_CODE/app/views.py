@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 
 from caresetu import care_plan as cp
-from caresetu import extras, plain_en, writer_en, writer_hi
+from caresetu import extras, plain_en, sheet_notes, writer_en, writer_hi
 from caresetu import phrases_hi as P
 from caresetu.models import Medicine, Result
 
@@ -56,6 +56,7 @@ UI = {
         "day": "Day",
         "years": "years",
         "this_week": "once this week",
+        "pending": "Test results not ready yet",
     },
     "hi": {
         "title": "मेरी दवाइयाँ - फ़्रिज पर लगाने वाली शीट",
@@ -80,6 +81,7 @@ UI = {
         "day": "दिन",
         "years": "साल",
         "this_week": "इस हफ़्ते 1 बार",
+        "pending": "जिन जाँचों की रिपोर्ट अभी नहीं आई",
     },
 }
 
@@ -155,6 +157,12 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
         notes = []
         if m.route == "SL":
             notes.append(P.SL_VERB if lang == "hi" else "Put it under the tongue and let it melt there.")
+        strength = sheet_notes.strength_hi(m) if lang == "hi" else sheet_notes.strength_en(m)
+        if strength:
+            notes.append(strength)
+        steps = sheet_notes.taper_steps_hi(m) if lang == "hi" else sheet_notes.taper_steps_en(m)
+        if steps:
+            notes.append(steps)
         for e in m.extra_as_written:
             notes.append(writer_hi.extra_hi(e, []) if lang == "hi" else extras.english(e))
         if m.max_per_day:
@@ -235,6 +243,10 @@ def sheet_model(res: Result, lang: str) -> dict:
         "visits": visits,
         "continue_previous": cont,
         "advice": [(t, items) for t, items in advice if items],
+        "pending": [
+            sheet_notes.pending_hi(x) if lang == "hi" else sheet_notes.pending_en(x)
+            for x in plan.pending_results
+        ],
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
     }
 

@@ -52,6 +52,8 @@
     <div class="advicebox"><h2>{{ title }}</h2><ul>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul></div>
   {% endfor %}</section>{% endif %}
 
+  {% if pending %}<section class="pendingbox"><h2>{{ ui.pending }}</h2><ul>{% for x in pending %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
+
   {% if visits %}<section><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
   <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}</footer>
 </article>

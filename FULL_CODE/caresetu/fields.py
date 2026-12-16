@@ -125,6 +125,7 @@ class Parsed:
     duration_days: int | None = None
     duration_as_written: str | None = None
     taper: list[TaperStep] | None = None
+    taper_ends_stop: bool = False  # the taper is written to end with 'then stop'
     is_sos: bool = False
     sos_indication_as_written: str | None = None
     max_per_day: str | None = None
@@ -416,6 +417,7 @@ def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
         steps = taper_steps(segs, generic)
         if len(steps) >= 2:
             p.taper = steps
+            p.taper_ends_stop = bool(re.search(r"\bthen\s+stop\b", main, re.I))
             p.dose_unit = steps[0].dose_unit
             p.frequency_code, p.slot_pattern = steps[0].frequency_code, steps[0].slot_pattern
             if p.slot_pattern is None:
@@ -519,7 +521,9 @@ def parse_table_row(cells: dict[str, str], generic: str, then_rows: list[dict[st
             _, days2, _ = duration(r.get("duration", ""))
             steps.append(TaperStep(dd.value or "", dd.unit or "", c2, days2, pat2))
             for x in (r.get("instructions") or "").split(";"):
-                if x.strip() and x.strip().lower() not in ("then stop", "stop"):
+                if x.strip().lower() in ("then stop", "stop"):
+                    p.taper_ends_stop = True
+                elif x.strip():
                     p.extra.append(x.strip())
         p.taper = steps
         p.dose_value = None
@@ -602,6 +606,7 @@ def apply(med: Medicine, p: Parsed) -> Medicine:
         "duration_days",
         "duration_as_written",
         "taper",
+        "taper_ends_stop",
         "is_sos",
         "sos_indication_as_written",
         "max_per_day",

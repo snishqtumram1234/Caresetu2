@@ -100,6 +100,14 @@ def process(summary_id: str, text: str) -> Result:
             )
         )
     try:
+        for name in plan.pending_results:
+            plan.flags.append(
+                Flag(
+                    "pending_result",
+                    f"Test result still awaited at discharge: {name}. The sheet only says it was not ready; "
+                    "decide what the patient should be told.",
+                )
+            )
         for m in plan.medicines:
             for e in m.extra_as_written:
                 if extras.translate(e) is None:

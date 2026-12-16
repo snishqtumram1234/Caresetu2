@@ -123,3 +123,5 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 .flagbox { background: #fff4e5; border: 1px solid #f0b46a; border-radius: 6px; padding: 6px 10px; }
 .okbox { background: #e9f7ef; border: 1px solid #9fd5b3; border-radius: 6px; padding: 6px 10px; }
 @media (max-width: 900px) { .slidegrid { grid-template-columns: 1fr; } }
+.pendingbox { border: 1px dashed #8a6d1d; background: #fffbea; border-radius: 6px; padding: 4px 12px; margin: 10px 0; }
+.pendingbox h2 { font-size: 1em; margin: 4px 0; }
