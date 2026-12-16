@@ -90,3 +90,14 @@ th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: lef
   .redbox, .stopbox, .dot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   tr { break-inside: avoid; }
 }
+
+/* per-medicine notes (route, spacer, INR, both eyes ...) and the advice boxes of the fridge sheet */
+.mednote { font-weight: normal; font-size: 0.85em; color: #333; margin-top: 2px; }
+.advicegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.advicebox { border: 1px solid #b7c9bd; border-radius: 6px; padding: 4px 10px; }
+.advicebox h2 { font-size: 1em; margin: 4px 0; }
+.advicebox ul { margin: 0; padding-left: 18px; }
+@media print {
+  .advicebox { font-size: 11pt; break-inside: avoid; }
+  .mednote { font-size: 10.5pt; }
+}

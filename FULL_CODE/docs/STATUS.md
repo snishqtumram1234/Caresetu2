@@ -8,6 +8,18 @@
 2. Push to GitHub yourself (no remote was added; nothing was pushed). Tags: chunk-00 … chunk-14, v2.0.
 3. Optional: add a LICENSE file at the top level (allowed by the rules; none added).
 
+**Post-v2.0 fix (2026-12-16, tag v2.1) — two gaps found by reading a test fridge sheet by eye:**
+- Bracket instructions after a medicine were parsed but never written: 1,281 of them in the 2,000 summaries
+  (e.g. "under the tongue …, may repeat every 5 min, max 3", "dose as per INR", "keep 4 h apart from calcium /
+  iron", "both eyes", "via spacer"). New `caresetu/extras.py`: 17 pattern rules, English + Hindi, numbers only
+  from the source; unknown ones are kept in plain English and flagged (`extra_instruction_unknown`).
+  Sublingual (SL) medicines now say "under the tongue" (170 medicines). Written in the plan text, the
+  `how_to_take_plain` field, the Hindi text and the fridge sheet.
+- The fridge sheet now has Food / Activity / Wound care / Other advice boxes (every source line).
+- Checks: dev 200 still 1.0000, 0 penalties; 2,000 summaries 0 crashes / alarms / flags / Hindi fall-backs;
+  441 tests. 99 of 300 test lines changed, wording only (no scored field changed). Zip rebuilt from v2.1.
+- Not measured: whether a long sheet (9+ medicines and all advice) still prints on one A4 page.
+
 **Scores (official evaluate.py):** dev 200 = **1.0000** (build 150 = 1.0000, holdout 50 = 1.0000), 0 hard
 penalties, 0 Hindi translation failures. Official baseline on dev = 0.5198. The hidden-test score is unknown;
 the holdout was never tuned on, but all dev summaries share the five pack templates (see SCORES.md caveats).

@@ -12,7 +12,7 @@ import re
 from datetime import date
 
 from . import care_plan as cp
-from . import dates, plain_en, reference
+from . import dates, extras, plain_en, reference
 from . import phrases_hi as P
 from .fields import to_float
 from .models import Medicine, Plan
@@ -118,7 +118,7 @@ def how_hi(m: Medicine) -> str:
         verb = P.VERB["injection"]
     else:
         what = per_dose_hi(m)
-        verb = P.VERB.get(m.dose_form or "", P.TAKE)
+        verb = P.SL_VERB if m.route == "SL" else P.VERB.get(m.dose_form or "", P.TAKE)
         if m.frequency_code:
             if m.is_sos:
                 ind = P.SOS_FOR.get((m.sos_indication_as_written or "").lower().strip())
@@ -159,7 +159,16 @@ def max_hi(as_written: str) -> str:
     return P.MAX_OTHER.format(s=s)
 
 
-def medicine_block_hi(i: int, m: Medicine) -> list[str]:
+def extra_hi(extra: str, missing: list) -> str:
+    t = extras.translate(extra)
+    if t:
+        return t[1]
+    plain = extras.english(extra)
+    missing.append(plain)
+    return f"{P.FALLBACK}: {plain}"
+
+
+def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[str]:
     head = f"{i}. {cp.display_name(m)}"
     dose = dose_hi(m)
     if dose:
@@ -167,6 +176,7 @@ def medicine_block_hi(i: int, m: Medicine) -> list[str]:
     out = [head, f"   - {how_hi(m)}"]
     if m.max_per_day:
         out.append(f"   - {max_hi(m.max_per_day)}")
+    out += [f"   - {extra_hi(e, missing if missing is not None else [])}" for e in m.extra_as_written]
     d = reference.drug(m.generic)
     if d and d.purpose:
         hi = P.PURPOSES.get(d.purpose.lower().rstrip("."))
@@ -269,7 +279,7 @@ def build(plan: Plan) -> tuple[str, list[str]]:
     lines += ["", P.MEDICINES]
     if plan.medicines:
         for i, m in enumerate(plan.medicines, 1):
-            lines += medicine_block_hi(i, m)
+            lines += medicine_block_hi(i, m, missing)
     else:
         lines.append(P.NO_MEDICINES)
     if plan.continue_previous:

@@ -7,8 +7,8 @@ import re
 from dataclasses import dataclass, field
 
 from caresetu import care_plan as cp
+from caresetu import extras, plain_en, writer_en, writer_hi
 from caresetu import phrases_hi as P
-from caresetu import plain_en, writer_en, writer_hi
 from caresetu.models import Medicine, Result
 
 # one colour per medicine (packet matching); 10 well separated colours, print safe
@@ -103,6 +103,7 @@ class MedRow:
     is_sos: bool
     per_day: int = 1  # doses a day, for tick boxes when the source states no slots
     weekly: bool = False
+    notes: list[str] = field(default_factory=list)  # route + extra instructions from the source line
     source_line: str = ""
     flags: list[str] = field(default_factory=list)
 
@@ -151,6 +152,11 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
                 when += f" ({m.sos_indication_as_written})"
             food = cp.timing_string(m) or ""
             how_long = cp.duration_string(m) or ""
+        notes = []
+        if m.route == "SL":
+            notes.append(P.SL_VERB if lang == "hi" else "Put it under the tongue and let it melt there.")
+        for e in m.extra_as_written:
+            notes.append(writer_hi.extra_hi(e, []) if lang == "hi" else extras.english(e))
         if m.max_per_day:
             limit = writer_hi.max_hi(m.max_per_day) if lang == "hi" else writer_en.max_line(m.max_per_day)
             when = f"{when}. {limit}" if when else limit
@@ -165,6 +171,7 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
                 how_long=how_long,
                 is_sos=m.is_sos,
                 per_day=PER_DAY.get(m.frequency_code or "", 1),
+                notes=notes,
                 weekly=m.frequency_code == "WEEKLY",
                 source_line=m.source_line,
                 flags=[f.message for f in m.flags],
@@ -187,6 +194,15 @@ def sheet_model(res: Result, lang: str) -> dict:
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_hi.stop_hi(s, take)) for s in plan.stops]
         visits = [writer_hi.follow_up_hi(f).lstrip("- ") for f in plan.follow_ups]
         cont = writer_hi.continue_hi(plan.continue_previous) if plan.continue_previous else None
+        advice = [
+            (title, [writer_hi.advice_hi(x, missing) for x in items])
+            for title, items in (
+                (P.DIET, plan.diet),
+                (P.ACTIVITY, plan.activity),
+                (P.WOUND, plan.wound_care),
+                (P.OTHER, plan.other_advice),
+            )
+        ]
     else:
         warnings = [plain_en.sentence(x) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
@@ -195,6 +211,15 @@ def sheet_model(res: Result, lang: str) -> dict:
         cont = (
             writer_en.continue_line(plan.continue_previous).lstrip("- ") if plan.continue_previous else None
         )
+        advice = [
+            (title, [plain_en.sentence(x) for x in items])
+            for title, items in (
+                ("Food", plan.diet),
+                ("Activity", plan.activity),
+                ("Wound care", plan.wound_care),
+                ("Other advice", plan.other_advice),
+            )
+        ]
     rows = med_rows(res, lang)
     return {
         "ui": UI[lang],
@@ -209,6 +234,7 @@ def sheet_model(res: Result, lang: str) -> dict:
         "stops": stops,
         "visits": visits,
         "continue_previous": cont,
+        "advice": [(t, items) for t, items in advice if items],
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
     }
 

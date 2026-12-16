@@ -5,7 +5,7 @@ from __future__ import annotations
 import traceback
 from datetime import datetime
 
-from . import config, fields, reference
+from . import config, extras, fields, reference
 from .accounting import account
 from .advice import fill_advice
 from .care_plan import build_line
@@ -100,6 +100,16 @@ def process(summary_id: str, text: str) -> Result:
             )
         )
     try:
+        for m in plan.medicines:
+            for e in m.extra_as_written:
+                if extras.translate(e) is None:
+                    f = Flag(
+                        "extra_instruction_unknown",
+                        f"Extra instruction kept as written, please check: {e}",
+                        m.generic,
+                    )
+                    m.flags.append(f)
+                    plan.flags.append(f)
         text_en = write_en(plan)
         text_hi, untranslated = build_hi(plan)
         for sentence in untranslated:

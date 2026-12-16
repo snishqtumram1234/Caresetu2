@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from . import extras
 from .fields import fmt_num, to_float
 from .models import Medicine, Plan, StopItem
 
@@ -183,7 +184,11 @@ def how_to_take(m: Medicine) -> str:
         verb = {"inhaler": "Inhale", "rotacap": "Inhale", "injection": "Inject", "eye drops": "Put"}.get(
             m.dose_form or "", "Take"
         )
+        if m.route == "SL":
+            verb = "Put"
         out = f"{verb} {per_dose_words(m)}".rstrip()
+        if m.route == "SL":
+            out += " under the tongue (let it melt there)"
         if m.frequency_code:
             out += " " + FREQ_WORDS[m.frequency_code]
             if m.is_sos and m.sos_indication_as_written:
@@ -201,6 +206,8 @@ def how_to_take(m: Medicine) -> str:
     out += "."
     if m.max_per_day:
         out += f" Not more than the limit: {m.max_per_day}."
+    for e in m.extra_as_written:
+        out += " " + extras.english(e)
     return out
 
 

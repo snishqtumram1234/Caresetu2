@@ -31,7 +31,7 @@
       {% for r in rows %}
         <tr>
           <td><span class="dot big" style="background:{{ r.colour }}"></span></td>
-          <td class="name">{{ r.name }}</td>
+          <td class="name">{{ r.name }}{% for n in r.notes %}<div class="mednote">{{ n }}</div>{% endfor %}</td>
           <td>{{ r.dose }}</td>
           {% if r.slots %}
             {% for i in range(slot_header|length) %}<td class="slot">{{ r.slots[i] if i < r.slots|length else '' }}</td>{% endfor %}
@@ -47,6 +47,10 @@
   </section>
 
   {% if stops %}<section class="stopbox"><h2>✖ {{ ui.stop }}</h2><ul>{% for s in stops %}<li>{{ s }}</li>{% endfor %}</ul></section>{% endif %}
+
+  {% if advice %}<section class="advicegrid">{% for title, items in advice %}
+    <div class="advicebox"><h2>{{ title }}</h2><ul>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul></div>
+  {% endfor %}</section>{% endif %}
 
   {% if visits %}<section><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
   <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}</footer>

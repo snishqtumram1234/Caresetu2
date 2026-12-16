@@ -12,7 +12,7 @@ import re
 from datetime import date
 
 from . import care_plan as cp
-from . import plain_en, reference
+from . import extras, plain_en, reference
 from .models import Medicine, Plan
 
 MONTHS = [
@@ -75,10 +75,11 @@ def medicine_block(i: int, m: Medicine) -> list[str]:
     if dose:
         head += f" {dose}"
     out = [head]
-    how = cp.how_to_take(dataclasses.replace(m, max_per_day=None))
+    how = cp.how_to_take(dataclasses.replace(m, max_per_day=None, extra_as_written=[]))
     out.append(f"   - {how}")
     if m.max_per_day:
         out.append(f"   - {max_line(m.max_per_day)}")
+    out += [f"   - {extras.english(e)}" for e in m.extra_as_written]
     d = reference.drug(m.generic)
     if d and d.purpose:
         foreign = {x.generic for x in reference.find_drugs(d.purpose)} - {m.generic}

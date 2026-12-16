@@ -32,6 +32,18 @@ def _paste(client) -> str:
     return r.headers["location"].rsplit("/", 1)[1]
 
 
+def _approve_all(client, sid: str) -> None:
+    """Tick every review item and the final box, as a clinician would."""
+    items = main.views.review_items(main._result(sid))
+    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
+
+
+def test_unknown_bracket_instruction_is_flagged_not_dropped(client):
+    sid = _paste(client)
+    texts = [it.text for it in main.views.review_items(main._result(sid))]
+    assert any("BBF" in t for t in texts)
+
+
 def test_index(client):
     r = client.get("/")
     assert r.status_code == 200 and "Paste a summary" in r.text
@@ -49,7 +61,9 @@ def test_sheet_locked_until_approved(client):
     sid = _paste(client)
     r = client.get(f"/sheet/{sid}?lang=en")
     assert r.status_code == 200 and "NOT YET APPROVED" in r.text and "Pantoprazole" not in r.text
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})
+    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # final box only: flagged item not ticked
+    assert "NOT YET APPROVED" in client.get(f"/sheet/{sid}?lang=en").text
+    _approve_all(client, sid)
     for lang in ("en", "hi"):
         r = client.get(f"/sheet/{sid}?lang={lang}")
         assert r.status_code == 200 and "Pantoprazole" in r.text and "40 mg" in r.text
@@ -59,7 +73,7 @@ def test_sheet_locked_until_approved(client):
 
 def test_week_page(client):
     sid = _paste(client)
-    client.post(f"/review/{sid}/approve", data={"plan": "on"})
+    _approve_all(client, sid)
     r = client.get(f"/week/{sid}?lang=en")
     assert r.status_code == 200 and "Pantoprazole" in r.text
     assert "Take only when needed" in r.text and "Paracetamol" in r.text  # SOS listed separately
@@ -96,3 +110,25 @@ def test_flagged_items_must_all_be_ticked(client):
     assert "NOT YET APPROVED" in client.get(f"/sheet/{sid}?lang=en").text
     client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
     assert "Pantoprazole" in client.get(f"/sheet/{sid}?lang=en").text
+
+
+SL_PASTE = """Medications at Discharge:
+- Tab. Isosorbide Dinitrate 5 mg SL SOS for chest pain (SL for chest pain, repeat q5min, max 3 tabs)
+
+Advice on Discharge:
+  Diet:
+    * Low salt diet
+  Activity:
+    * No driving for 1 week
+"""
+
+
+def test_sheet_shows_route_extra_instructions_and_advice(client):
+    r = client.post("/paste", data={"text": SL_PASTE}, follow_redirects=False)
+    sid = r.headers["location"].rsplit("/", 1)[1]
+    _approve_all(client, sid)
+    en = client.get(f"/sheet/{sid}?lang=en").text
+    assert "under the tongue" in en and "every 5 minutes, up to 3 tablets" in en
+    assert "Food" in en and "salt" in en.lower() and "Activity" in en and "do not drive" in en.lower()
+    hi = client.get(f"/sheet/{sid}?lang=hi").text
+    assert "जीभ के नीचे" in hi and "5 मिनट" in hi and "खाना" in hi

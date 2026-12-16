@@ -33,3 +33,6 @@
 | 2026-12-16 | 13 | Added scripts/get_pack.py (not listed in ROADMAP) | README must give a working way to put the pack in place; unzipping naively would overwrite our README.md with the pack's. Pure Python, as CLAUDE.md §7 asks. |
 | 2026-12-16 | 14 | No .gitattributes; zip built from committed blobs (git show HEAD:path) | The top level must hold only README, submission, FULL_CODE, .gitignore; building from blobs keeps the exact LF bytes whatever the local autocrlf setting. |
 | 2026-12-16 | 14 | Zip has no wrapping folder: README.md, .gitignore, submission/, FULL_CODE/ at the zip root | Matches the layout drawn in CLAUDE.md §1 (teamID_H2.zip ├── README.md …). |
+| 2026-12-16 | post-14 | Bracket extra instructions written from a rule table (extras.py); unknown ones kept + flagged | CLAUDE.md §2: never drop an instruction. The scorer does not check them, so the 1.0 score hid the gap. |
+| 2026-12-16 | post-14 | 'BBF' not mapped to a timing | Not in the pack glossary or any of the 2,000 summaries; guessing would invent meaning. It is flagged for the clinician instead. |
+| 2026-12-16 | post-14 | New tag v2.1 instead of moving v2.0 | Tags are history; v2.0 stays as it was. |
