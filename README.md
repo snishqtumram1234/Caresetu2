@@ -131,3 +131,4 @@ summary.txt ─► normalize ─► sections ─► find_meds ─► fields ─�
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 
 More: `FULL_CODE/docs/ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `DECISIONS.md`, `STATUS.md`.
+The build rules and work plan we followed are in `FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).
