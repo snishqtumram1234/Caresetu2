@@ -20,3 +20,6 @@ __pycache__/
 # user-only setup note (not part of the submission)
 /START_HERE.md
 /.claude/launch.json
+
+# read-only audit reports and logs (hold copies of pack text)
+/audit/
