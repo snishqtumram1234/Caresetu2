@@ -231,7 +231,7 @@ screenshots described in STATUS.md (paths of saved HTML outputs in `outputs/`).
 - `docs/SCORES.md` final.
 **Done when:** all files exist and every command in README works as written (run them).
 
-### [ ] Chunk 14 — Final packaging check
+### [x] Chunk 14 — Final packaging check
 **Goal:** a zip that matches the official structure exactly.
 **Steps:**
 1. Move `CLAUDE.md`, `ROADMAP.md`, `.claude/` into `FULL_CODE/docs/build/` (git mv).

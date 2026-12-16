@@ -31,3 +31,5 @@
 | 2026-12-16 | 12 | Fridge-sheet slot ticks only from a stated slot pattern or per-meal insulin doses; otherwise the frequency in words | Never invent a time of day the source did not give. |
 | 2026-12-16 | 12 | Small inline script only for print and browser speech synthesis | No JS framework (CLAUDE.md §3); speech runs in the browser, no server TTS. |
 | 2026-12-16 | 13 | Added scripts/get_pack.py (not listed in ROADMAP) | README must give a working way to put the pack in place; unzipping naively would overwrite our README.md with the pack's. Pure Python, as CLAUDE.md §7 asks. |
+| 2026-12-16 | 14 | No .gitattributes; zip built from committed blobs (git show HEAD:path) | The top level must hold only README, submission, FULL_CODE, .gitignore; building from blobs keeps the exact LF bytes whatever the local autocrlf setting. |
+| 2026-12-16 | 14 | Zip has no wrapping folder: README.md, .gitignore, submission/, FULL_CODE/ at the zip root | Matches the layout drawn in CLAUDE.md §1 (teamID_H2.zip ├── README.md …). |

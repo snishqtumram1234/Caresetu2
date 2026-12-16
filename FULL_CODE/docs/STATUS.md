@@ -1,4 +1,38 @@
-# STATUS — CareSetu 2.0
+# STATUS — read this first
+
+## FINAL SUMMARY (2026-12-16) — all 15 chunks (00–14) done, nothing BLOCKED
+**What you must do:**
+1. Rename `outputs/teamID_H2.zip` → `<your real team ID>_H2.zip` and upload it. The zip holds exactly
+   `README.md`, `.gitignore`, `submission/H2_predictions.jsonl` (300 lines = data/test_ids.csv), `FULL_CODE/`
+   (77 files, the committed bytes of tag v2.0).
+2. Push to GitHub yourself (no remote was added; nothing was pushed). Tags: chunk-00 … chunk-14, v2.0.
+3. Optional: add a LICENSE file at the top level (allowed by the rules; none added).
+
+**Scores (official evaluate.py):** dev 200 = **1.0000** (build 150 = 1.0000, holdout 50 = 1.0000), 0 hard
+penalties, 0 Hindi translation failures. Official baseline on dev = 0.5198. The hidden-test score is unknown;
+the holdout was never tuned on, but all dev summaries share the five pack templates (see SCORES.md caveats).
+**All 2,000 summaries:** 0 crashes, 0 accounting alarms, 0 Hindi fall-back lines, EN copy share max 0.27,
+FK grade mean 6.6. **Tests:** 419 passed; ruff clean.
+
+**Fresh-clone check (Chunk 14):** `git clone` → new venv → `pip install -r FULL_CODE/requirements.txt` →
+`python FULL_CODE/scripts/get_pack.py` (downloaded from the official URL) → `make_submission.py` gave a file
+byte-identical to the committed one; the official dev commands gave 1.0000; 419 tests passed. Note: with
+`core.autocrlf=true` (your global git setting) a Windows checkout turns LF into CRLF, so git may show the
+submission as "modified" after regeneration although the content (and the committed blob) is identical.
+The zip is built from the committed blobs, so it always has the exact LF bytes.
+
+**Demo:** follow `FULL_CODE/docs/DEMO_SCRIPT.md` (H2S-9U1YB63F: review → approve → Hindi fridge sheet → Listen →
+week page → official score). Start: `cd FULL_CODE` then `python -m uvicorn app.main:app --port 8000`.
+
+**Known limits:** rules are fitted to this pack's 5 summary styles and closed advice vocabulary; Hindi is a
+phrase bank (unknown lines stay English in a Hindi frame and are flagged); web-app approvals live in memory
+(no DB / login by design); `CLAUDE.md`, `ROADMAP.md`, `.claude/settings.json` now live in
+`FULL_CODE/docs/build/` (your local `.claude/launch.json` for the browser preview stays git-ignored).
+
+## Chunk 14 — Final packaging check (2026-12-16) — DONE
+- git mv of CLAUDE.md, ROADMAP.md, .claude/ into FULL_CODE/docs/build/. Structure check: tracked top level =
+  .gitignore, FULL_CODE, README.md, submission; submission 300 unique ids = test_ids.csv.
+- Fresh clone + byte-identical regeneration + zip as in the summary above. Tag v2.0.
 
 Newest entry first. Read this first.
 
