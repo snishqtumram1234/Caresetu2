@@ -568,6 +568,30 @@ EXPAND_CATEGORIES = {
 }
 
 
+# Glossary terms the general rule above skips (an 'administrative' row, or a plain meaning that holds a number
+# in digits, a drug name or ' / '), with that meaning re-worded from the same glossary row: numbers in words, no
+# drug name.  Added only to the English text (expand_abbreviations(extra=True)); the Hindi writer looks its
+# sentences up by the English text without them and adds its own meaning (phrases_hi.GLOSS_HI).
+EXTRA_GLOSS = {
+    "OPD": "the clinic where you come for check-ups",
+    "OBG": "pregnancy and women's health department",
+    "Dept": "department",  # also matches "Dept." (simplify drops a final full stop first)
+    "s/p": "after the operation",
+    "wks": "weeks",
+    "HbA1c": "average sugar of the last three months",
+    "PPBS": "sugar test two hours after a meal",
+    "NSAIDs": "a group of painkillers",
+    "NSAID": "a type of painkiller",
+}
+
+# units and medicine forms: explained once, in a short list at the end of the plan, not inside the medicine lines
+LEGEND_CATEGORIES = {"unit", "dose_form"}
+
+
+def _pattern(abbr: str) -> re.Pattern:
+    return re.compile(r"(?<![\w/])" + re.escape(abbr) + r"(?![\w/])")
+
+
 @lru_cache(maxsize=1)
 def _glossary() -> list[tuple[re.Pattern, str, str]]:
     rows = []
@@ -581,17 +605,51 @@ def _glossary() -> list[tuple[re.Pattern, str, str]]:
         if abbr in ("GxPxLx", "G1P1L1"):
             pat = re.compile(r"\bG\dP\dL\d\b")
         else:
-            pat = re.compile(r"(?<![\w/])" + re.escape(abbr) + r"(?![\w/])")
+            pat = _pattern(abbr)
         rows.append((pat, abbr, plain))
     rows.sort(key=lambda x: -len(x[1]))  # longest first
     return rows
 
 
-def expand_abbreviations(line: str) -> str:
-    """Add the glossary's plain meaning in brackets after the first use of each abbreviation in the line."""
+@lru_cache(maxsize=1)
+def _extra_glossary() -> list[tuple[re.Pattern, str, str]]:
+    rows = [(_pattern(a), a, p) for a, p in EXTRA_GLOSS.items()]
+    return _glossary() + sorted(rows, key=lambda x: -len(x[1]))
+
+
+@lru_cache(maxsize=1)
+def _legend_rows() -> list[tuple[re.Pattern, str, str]]:
+    rows = []
+    for r in reference.load_glossary():
+        abbr, plain, cat = r["abbreviation"], r["plain_language"], r["category"]
+        if (
+            cat in LEGEND_CATEGORIES
+            and (abbr not in NO_EXPAND or abbr == "IU")
+            and len(abbr) >= 2
+            and plain
+            and " / " not in plain
+        ):
+            if not reference.find_drugs(plain) and not re.search(r"\d", plain):
+                rows.append((_pattern(abbr), abbr, plain))
+    return rows
+
+
+def short_words(text: str) -> list[tuple[str, str]]:
+    """Units and medicine-form words (mg, ml, XL, ...) used in the text and not already explained there:
+    [(abbreviation, glossary plain meaning)], in glossary order."""
+    out = []
+    for pat, abbr, plain in _legend_rows():
+        if pat.search(text) and plain.lower() not in text.lower():
+            out.append((abbr, plain))
+    return out
+
+
+def expand_abbreviations(line: str, extra: bool = True) -> str:
+    """Add the glossary's plain meaning in brackets after the first use of each abbreviation in the line.
+    `extra=False` leaves out EXTRA_GLOSS (the Hindi writer's lookup keys)."""
     out = line
     done: set[str] = set()
-    for pat, _abbr, plain in _glossary():
+    for pat, _abbr, plain in _extra_glossary() if extra else _glossary():
         m = pat.search(out)
         if not m or plain.lower() in out.lower() or plain in done:
             continue
@@ -599,9 +657,8 @@ def expand_abbreviations(line: str) -> str:
             continue  # never bring in a number the line does not hold
         if out[m.start() - 1 : m.start()] == "(" and out[m.end() : m.end() + 1] == ")":
             continue  # '(NVD)': the source already gives the long form just before
-        nxt = out[m.end() : m.end() + 3]
-        if nxt.startswith(" (") or nxt.startswith("("):
-            continue  # already explained in the source
+        if re.match(r" ?\((?!\d)", out[m.end() :]):
+            continue  # already explained in the source (a bracket that starts with a digit is a date, not a meaning)
         out = out[: m.end()] + f" ({plain})" + out[m.end() :]
         done.add(plain)
     return out
@@ -645,12 +702,13 @@ def _rewrite(src: str) -> str:
     return apply_rules(src, _COMPILED)
 
 
-@lru_cache(maxsize=4096)
-def simplify(line: str) -> str:
-    """Plain-English version of one advice / follow-up line.  Same meaning, same numbers, no new drug."""
+@lru_cache(maxsize=8192)
+def simplify(line: str, extra: bool = True) -> str:
+    """Plain-English version of one advice / follow-up line.  Same meaning, same numbers, no new drug.
+    `extra=False`: without the EXTRA_GLOSS meanings (the key the Hindi writer looks sentences up by)."""
     src = line.strip().rstrip(".")
     out = _rewrite(src)
-    out = expand_abbreviations(out)
+    out = expand_abbreviations(out, extra)
     out = re.sub(r"\s+([,;:.])", r"\1", out)
     out = re.sub(r"\s{2,}", " ", out).strip(" ;,-")
     return out[:1].upper() + out[1:]

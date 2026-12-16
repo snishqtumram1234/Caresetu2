@@ -133,6 +133,17 @@ def follow_up_line(f) -> str:
     return text
 
 
+LEGEND_TITLE = "SHORT WORDS USED ABOVE"
+
+
+def legend(text: str) -> list[str]:
+    """Units and medicine forms (mg, ml, XL, ...) used above, each with its glossary meaning, once."""
+    rows = plain_en.short_words(text)
+    if not rows:
+        return []
+    return ["", LEGEND_TITLE] + [f"- {a}: {p}." for a, p in rows]
+
+
 def section(title: str, items: list[str]) -> list[str]:
     if not items:
         return []
@@ -156,7 +167,8 @@ def write_en(plan: Plan) -> str:
     if diag or plan.department:
         lines += ["", "WHY YOU WERE IN HOSPITAL"]
         if plan.department:
-            lines.append(f"You were treated by the {plan.department} team for:")
+            dept = plain_en.expand_abbreviations(plan.department)
+            lines.append(f"You were treated by the {dept} team for:")
         lines += diag
 
     lines += ["", "YOUR MEDICINES (take exactly as written)"]
@@ -184,6 +196,7 @@ def write_en(plan: Plan) -> str:
         lines += ["", "YOUR NEXT HOSPITAL VISITS"]
         lines += [follow_up_line(f) for f in plan.follow_ups]
 
+    lines += legend("\n".join(lines))
     lines += [""]
     if hosp != "the hospital":
         lines.append(f"In an emergency, go to the Casualty of {hosp} (open day and night).")

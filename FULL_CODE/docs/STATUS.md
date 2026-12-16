@@ -238,3 +238,18 @@ Newest entry first. Read this first.
 - Scores: none yet.
 - Open issues: none.
 - Next: Chunk 01 — get the official pack and run the baseline.
+
+## v2.4 (2026-12-16): medical short forms explained in the output
+
+- Read-only count over all 2,000 outputs (EN + HI plan text and fridge sheet): 58 glossary short forms appear;
+  42 already had a plain meaning everywhere. The rest are now explained:
+  - in the line, from the official glossary: OPD, OBG, Dept., s/p, wks, HbA1c, PPBS, NSAID(s), and TKR (a
+    bracketed date after a term no longer blocks its meaning). Meanings that held a number in digits or a drug
+    name are re-worded from the same glossary row (numbers in words, no drug name): `plain_en.EXTRA_GLOSS`.
+  - units and medicine forms (mg, mcg, ml, IU, mg/dl, XL, ...): once, in a "SHORT WORDS USED ABOVE" list at the
+    end of the plan (every test plan has one) and in a box on the fridge sheet; Hindi meanings in
+    `phrases_hi.SHORT_WORDS`. Hindi visit lines explain OPD and HbA1c (`phrases_hi.GLOSS_HI`).
+  - TB is left as it is: the glossary meaning is only "TB infection".
+- No old explanation or line was lost (checked line by line on the submission). Dev 1.0000, 0 penalties;
+  check_all 0 crashes / 0 alarms, Hindi 0 fails; 468 tests. Submission: plain_text_en, translation and readability
+  changed on the 300 test lines; the scored medicine / follow-up fields did not.

@@ -186,7 +186,7 @@ def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[
 
 
 def advice_hi(line: str, missing: list) -> str:
-    plain = plain_en.simplify(line)
+    plain = plain_en.simplify(line, extra=False)
     hi = P.ADVICE_HI.get(P.key(plain))
     if hi:
         return hi + "।"
@@ -232,16 +232,33 @@ def stop_hi(s, take_generics: set[str]) -> list[str]:
 
 
 def follow_up_hi(f) -> str:
-    where_en = plain_en.simplify(f.with_whom) if f.with_whom else ""
+    where_en = plain_en.simplify(f.with_whom, extra=False) if f.with_whom else ""
     where = P.PLACES.get(where_en.lower(), where_en or "अस्पताल")
     text = f"- {f.date} ({long_date_hi(f.date)}): {where}।"
     if f.purpose:
-        pe = plain_en.simplify(f.purpose)
+        pe = plain_en.simplify(f.purpose, extra=False)
         text += " " + P.PURPOSES_FU.get(pe.lower(), pe) + "।"
     if f.tests_to_bring:
         tests = ", ".join(P.TESTS.get(t.lower().strip(), t) for t in f.tests_to_bring)
         text += f" {P.BRING}: {tests} {P.REPORTS}।"
-    return text
+    return gloss_hi(text)
+
+
+def gloss_hi(line: str) -> str:
+    """Hindi meaning in brackets after the first use of each GLOSS_HI term (OPD, HbA1c, ...) in the line."""
+    for term, hi in P.GLOSS_HI.items():
+        m = re.search(r"(?<![\w/])" + re.escape(term) + r"(?![\w/])", line)
+        if m and not re.match(r" ?\(", line[m.end() :]):
+            line = line[: m.end()] + f" ({hi})" + line[m.end() :]
+    return line
+
+
+def legend_hi(text: str) -> list[str]:
+    """The short-words list for the Hindi plan: units and medicine forms used in the text."""
+    rows = [(a, P.SHORT_WORDS.get(a)) for a, _ in plain_en.short_words(text)]
+    if not any(hi for _, hi in rows):
+        return []
+    return ["", P.SHORT_WORDS_TITLE] + [f"- {a}: {hi}" for a, hi in rows if hi]
 
 
 def _section(title: str, items: list[str], missing: list) -> list[str]:
@@ -301,6 +318,7 @@ def build(plan: Plan) -> tuple[str, list[str]]:
         lines += ["", P.VISITS]
         lines += [follow_up_hi(f) for f in plan.follow_ups]
 
+    lines += legend_hi("\n".join(lines))
     lines += [""]
     lines.append(P.EMERGENCY.format(hosp=hosp) if hosp else P.EMERGENCY_GENERIC)
     lines.append(P.UNCLEAR)

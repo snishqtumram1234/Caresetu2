@@ -57,6 +57,7 @@ UI = {
         "years": "years",
         "this_week": "once this week",
         "pending": "Test results not ready yet",
+        "short_words": "Short words used on this sheet",
     },
     "hi": {
         "title": "मेरी दवाइयाँ - फ़्रिज पर लगाने वाली शीट",
@@ -82,6 +83,7 @@ UI = {
         "years": "साल",
         "this_week": "इस हफ़्ते 1 बार",
         "pending": "जिन जाँचों की रिपोर्ट अभी नहीं आई",
+        "short_words": "इस शीट पर लिखे छोटे शब्दों का मतलब",
     },
 }
 
@@ -247,8 +249,18 @@ def sheet_model(res: Result, lang: str) -> dict:
             sheet_notes.pending_hi(x) if lang == "hi" else sheet_notes.pending_en(x)
             for x in plan.pending_results
         ],
+        "short_words": short_words(res, lang),
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
     }
+
+
+def short_words(res: Result, lang: str) -> list[str]:
+    """'mg: milligram (amount of medicine)' lines for the units and medicine forms the plan uses."""
+    if lang == "hi":
+        text = res.line["translation"]["text"].split(P.SHORT_WORDS_TITLE)[0]
+        return [f"{a}: {P.SHORT_WORDS[a]}" for a, _ in plain_en.short_words(text) if a in P.SHORT_WORDS]
+    text = res.line["plain_text_en"].split(writer_en.LEGEND_TITLE)[0]
+    return [f"{a}: {p}" for a, p in plain_en.short_words(text)]
 
 
 def week_model(res: Result, lang: str) -> dict:

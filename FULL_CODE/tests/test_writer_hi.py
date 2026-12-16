@@ -78,7 +78,7 @@ def test_taper_and_split_insulin_keep_every_number():
 def test_follow_up_iso_date_and_hindi_weekday():
     f = FollowUp("2026-06-05", "05/06/2026", with_whom="Surgery OPD", purpose="Suture removal")
     text = writer_hi.write_hi(_plan(follow_ups=[f]))
-    assert "2026-06-05 (शुक्रवार, 5 जून 2026): सर्जरी OPD। टाँके निकालना।" in text
+    assert "2026-06-05 (शुक्रवार, 5 जून 2026): सर्जरी OPD (जाँच के लिए आने वाला क्लिनिक)। टाँके निकालना।" in text
 
 
 def test_unknown_advice_is_kept_in_a_hindi_frame_and_reported():
