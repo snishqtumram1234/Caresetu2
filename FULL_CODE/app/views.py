@@ -202,6 +202,7 @@ def sheet_model(res: Result, lang: str) -> dict:
         warnings = [writer_hi.advice_hi(x, missing) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_hi.stop_hi(s, take)) for s in plan.stops]
+        stops += [writer_hi.do_not_hi(s).lstrip("- ") for s in plan.do_not_take]
         visits = [writer_hi.follow_up_hi(f).lstrip("- ") for f in plan.follow_ups]
         cont = writer_hi.continue_hi(plan.continue_previous) if plan.continue_previous else None
         advice = [
@@ -217,6 +218,7 @@ def sheet_model(res: Result, lang: str) -> dict:
         warnings = [plain_en.sentence(x) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_en.stop_line(s, take)) for s in plan.stops]
+        stops += [writer_en.do_not_line(s).lstrip("- ") for s in plan.do_not_take]
         visits = [writer_en.follow_up_line(f).lstrip("- ") for f in plan.follow_ups]
         cont = (
             writer_en.continue_line(plan.continue_previous).lstrip("- ") if plan.continue_previous else None
@@ -281,7 +283,7 @@ def week_model(res: Result, lang: str) -> dict:
 def highlighted_source(res: Result) -> list[dict]:
     """Source lines for the review screen; medicine / stop lines are marked."""
     med_lines = {m.source_line.strip() for m in res.plan.medicines if m.source_line}
-    stop_lines = {s.source_line.strip() for s in res.plan.stops if s.source_line}
+    stop_lines = {s.source_line.strip() for s in res.plan.stops + res.plan.do_not_take if s.source_line}
     sec = res.sections
     in_med = set()
     if sec is not None:

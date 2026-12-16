@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import traceback
 from datetime import datetime
 
@@ -50,9 +51,32 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
                 ml.kind = "leftover"
         elif ml.kind == "stop" and ml.generic:
             plan.stops.append(build_stop(ml))
+        elif ml.kind == "negated":
+            body = ml.cells["medicine"] if ml.cells else ml.text
+            if ml.generic:
+                plan.do_not_take.append(build_stop(dataclasses.replace(ml, text=body)))
+            plan.flags.append(
+                Flag(
+                    "negated_medicine",
+                    f"This line says not to take the medicine ('{ml.note}'), so it was kept off the list "
+                    "and shown "
+                    f"as 'do not take'. Check whether it is a stop: {ml.line.text.strip()}",
+                )
+            )
         elif ml.kind == "continue_previous":
             plan.continue_previous = (
                 ml.text if plan.continue_previous is None else plan.continue_previous + " " + ml.text
+            )
+    for med, ml, _steps in entries:
+        if ml.note.startswith("meaning_check"):
+            word = ml.note.split(":", 1)[1].strip()
+            med.flags.append(
+                Flag(
+                    "meaning_check",
+                    f"The line has a word that may change its meaning ('{word}'). Check it before approving: "
+                    f"{ml.line.text.strip()}",
+                    med.generic,
+                )
             )
     for med, ml, steps in entries:
         if ml.cells:

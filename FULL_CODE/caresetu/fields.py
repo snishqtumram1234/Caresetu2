@@ -126,6 +126,7 @@ class Parsed:
     duration_as_written: str | None = None
     taper: list[TaperStep] | None = None
     taper_ends_stop: bool = False  # the taper is written to end with 'then stop'
+    taper_unclear: bool = False
     is_sos: bool = False
     sos_indication_as_written: str | None = None
     max_per_day: str | None = None
@@ -398,6 +399,46 @@ def taper_steps(segments: list[str], generic: str) -> list[TaperStep]:
 
 TAPER_SPLIT_RE = re.compile(r",?\s*\bthen\b\s*", re.I)
 
+# 'then reduce by 10 mg every 3 days until stopped': a rule that gives every step by subtraction
+REDUCE_RE = re.compile(
+    r",?\s*\bthen\s+(?:reduce|decrease|taper|cut(?:\s+down)?)\s+(?:the\s+dose\s+)?by\s+(\d+(?:\.\d+)?)\s*(mg|mcg)\s+"
+    r"(?:every|each)\s+(?:(\d+)\s*days?|(\d+)\s*weeks?|week)\s+(?:until|till)\s+(?:stopped|stop|off|nil|zero)\b\.?",
+    re.I,
+)
+# words that mean the dose changes over time; a line with them must give a complete taper, or it is flagged
+TAPER_WORD_RE = re.compile(
+    r"\bthen\s+(?:\d|reduce|decrease|taper|tail|halve|wean|cut)|\b(?:reduce[ds]?|decrease[ds]?|taper(?:ing|ed)?|"
+    r"tail(?:ing)?\s+off|wean(?:ing)?|step\s+down|gradually)\b",
+    re.I,
+)
+
+
+def reduce_rule_steps(main: str, generic: str) -> list[TaperStep] | None:
+    """Steps of a 'then reduce by N mg every N days until stopped' rule: None when the line has no such rule,
+    [] when it has one that cannot be worked out exactly (unit differs, no first-step days, does not reach 0
+    in whole steps).  Each computed dose is start - k x step: a documented conversion, no new fact."""
+    m = REDUCE_RE.search(main)
+    if not m:
+        return None
+    first = taper_steps([main[: m.start()]], generic)
+    if len(first) != 1:
+        return []
+    s0 = first[0]
+    try:
+        d0, by = float(s0.dose_value), float(m.group(1))
+    except ValueError:
+        return []
+    every = int(m.group(3)) if m.group(3) else 7 * int(m.group(4) or 1)
+    if s0.dose_unit.lower() != m.group(2).lower() or s0.duration_days is None or by <= 0 or d0 <= by:
+        return []
+    if abs(d0 / by - round(d0 / by)) > 1e-9:
+        return []
+    steps, d = [s0], d0 - by
+    while d > 1e-9:
+        steps.append(TaperStep(fmt_num(d), s0.dose_unit, s0.frequency_code, every, s0.slot_pattern))
+        d -= by
+    return steps
+
 
 # ------------------------------------------------------------------------------------------- whole line
 
@@ -412,12 +453,13 @@ def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
     main, notes = split_brackets(rest)
     parts = _note_parts(notes)
     p.route = _route(main, name_part)
-    if re.search(r"\bthen\b\s*\d", main, re.I):
+    rule = reduce_rule_steps(main, generic)
+    if rule or re.search(r"\bthen\b\s*\d", main, re.I):
         segs = TAPER_SPLIT_RE.split(main)
-        steps = taper_steps(segs, generic)
+        steps = rule or taper_steps(segs, generic)
         if len(steps) >= 2:
             p.taper = steps
-            p.taper_ends_stop = bool(re.search(r"\bthen\s+stop\b", main, re.I))
+            p.taper_ends_stop = bool(rule) or bool(re.search(r"\bthen\s+stop\b", main, re.I))
             p.dose_unit = steps[0].dose_unit
             p.frequency_code, p.slot_pattern = steps[0].frequency_code, steps[0].slot_pattern
             if p.slot_pattern is None:
@@ -461,7 +503,16 @@ def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
         if mm:
             p.max_per_day = mm.group(0).strip()
     classify_notes(parts, p)
+    if TAPER_WORD_RE.search(main):
+        _taper_unclear(p)
     return finish(p, generic, notes)
+
+
+def _taper_unclear(p: Parsed) -> None:
+    """The dose changes over time but the steps could not all be read: never keep the first step's days as if
+    they were the whole course."""
+    p.taper_unclear = True
+    p.duration_type, p.duration_days, p.duration_as_written = None, None, None
 
 
 def parse_table_row(cells: dict[str, str], generic: str, then_rows: list[dict[str, str]]) -> Parsed:
@@ -533,6 +584,8 @@ def parse_table_row(cells: dict[str, str], generic: str, then_rows: list[dict[st
         p.duration_as_written = "; ".join(
             f"{s.dose_value} {s.dose_unit} x {s.duration_days} days" for s in steps
         )
+    elif TAPER_WORD_RE.search(" ".join(cells.values())):
+        _taper_unclear(p)
     return finish(p, generic, dose_notes)
 
 
@@ -607,6 +660,7 @@ def apply(med: Medicine, p: Parsed) -> Medicine:
         "duration_as_written",
         "taper",
         "taper_ends_stop",
+        "taper_unclear",
         "is_sos",
         "sos_indication_as_written",
         "max_per_day",
@@ -626,7 +680,9 @@ def apply(med: Medicine, p: Parsed) -> Medicine:
         med.flags.append(Flag("frequency_unclear", "How often to take it could not be read.", med.generic))
     if med.duration_type is None:
         med.flags.append(Flag("duration_unclear", "How long to take it could not be read.", med.generic))
-    if med.taper and any(s.duration_days is None or not s.dose_value for s in med.taper):
+    if med.taper_unclear or (
+        med.taper and any(s.duration_days is None or not s.dose_value for s in med.taper)
+    ):
         med.flags.append(
             Flag("taper_unclear", "A step of the dose-reduction plan could not be read fully.", med.generic)
         )

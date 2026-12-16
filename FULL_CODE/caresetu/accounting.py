@@ -13,7 +13,7 @@ from . import reference
 from .find_meds import MedLine
 from .sections import Sections
 
-CONSUMED = {"medicine", "stop", "continue_previous", "taper_step", "nonmed"}
+CONSUMED = {"medicine", "stop", "continue_previous", "taper_step", "nonmed", "negated"}
 
 
 def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_generics: list[str]) -> dict:
@@ -27,6 +27,12 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
         if ml.kind in ("medicine", "stop") and not ml.generic:
             alarms.append(
                 {"type": f"unknown_{ml.kind}_line", "line": ml.line.no, "text": ml.line.text.strip()}
+            )
+        if ml.kind == "negated":
+            alarms.append({"type": "negated_medicine_line", "line": ml.line.no, "text": ml.line.text.strip()})
+        if ml.kind == "medicine" and ml.note.startswith("meaning_check"):
+            alarms.append(
+                {"type": "negation_in_medicine_line", "line": ml.line.no, "text": ml.line.text.strip()}
             )
         if ml.kind == "nonmed" and ml.note.startswith("hospital-only"):
             alarms.append(
@@ -49,6 +55,8 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
             label = "discharge medicine"
         elif ml is not None and ml.kind == "stop" and ml.generic == hit.generic:
             label = "stopped"
+        elif ml is not None and ml.kind == "negated" and ml.generic == hit.generic:
+            label = "not to take (flagged)"
         elif not reference.is_discharge_drug(hit.generic):
             label = "hospital-only"
         elif ml is not None and ml.kind in ("medicine", "stop", "continue_previous", "taper_step"):

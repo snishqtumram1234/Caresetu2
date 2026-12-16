@@ -80,6 +80,8 @@ def medicine_block(i: int, m: Medicine) -> list[str]:
     if m.max_per_day:
         out.append(f"   - {max_line(m.max_per_day)}")
     out += [f"   - {extras.english(e)}" for e in m.extra_as_written]
+    if m.taper_unclear:
+        out.append(f"   - {TAPER_UNCLEAR}")
     d = reference.drug(m.generic)
     if d and d.purpose:
         foreign = {x.generic for x in reference.find_drugs(d.purpose)} - {m.generic}
@@ -99,6 +101,17 @@ def stop_line(s, take_generics: set[str]) -> list[str]:
     if s.reason:
         out.append(f"  Reason: {plain_en.sentence(s.reason)}")
     return out
+
+
+TAPER_UNCLEAR = (
+    "The dose-reduction plan could not be read fully: follow the plan written in your discharge summary "
+    "and ask your doctor before changing the dose."
+)
+
+
+def do_not_line(s) -> str:
+    """A line that said not to take a medicine without a clear STOP (always flagged for the clinician)."""
+    return f"- Do not take {cp.stop_entry(s)}. Ask your doctor before taking it again."
 
 
 def continue_line(as_written: str) -> str:
@@ -180,11 +193,12 @@ def write_en(plan: Plan) -> str:
     if plan.continue_previous:
         lines.append(continue_line(plan.continue_previous))
 
-    if plan.stops:
+    if plan.stops or plan.do_not_take:
         take = {m.generic for m in plan.medicines}
         lines += ["", "MEDICINES TO STOP"]
         for s in plan.stops:
             lines += stop_line(s, take)
+        lines += [do_not_line(s) for s in plan.do_not_take]
 
     lines += section("GO TO HOSPITAL IMMEDIATELY IF YOU HAVE ANY OF THESE", plan.warning_signs)
     lines += section("FOOD", plan.diet)

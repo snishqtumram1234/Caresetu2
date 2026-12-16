@@ -253,3 +253,20 @@ Newest entry first. Read this first.
 - No old explanation or line was lost (checked line by line on the submission). Dev 1.0000, 0 penalties;
   check_all 0 crashes / 0 alarms, Hindi 0 fails; 468 tests. Submission: plain_text_en, translation and readability
   changed on the 300 test lines; the scored medicine / follow-up fields did not.
+
+## v2.5 (2026-12-17): safety fixes from the audit (phase 1, items 1-3)
+
+- "Do not take / Don't take / Discontinue / Stop taking / No more X" at the start of a line is a stop, the same
+  as "STOP X" (list lines and table rows).
+- "Hold / withhold / omit / avoid X", and a drug negated after its name ("X - completed, do not give",
+  "X (stopped)", "X: stop"): kept off the medicine list, shown as "Do not take X", and always a review flag
+  (`negated_medicine`) plus an accounting alarm (`negated_medicine_line`), so the sheet stays locked.
+- Safety net: any other negation word left in a medicine line ("hold if vomiting", "stop if dizzy") keeps the
+  medicine but adds a `meaning_check` flag and a `negation_in_medicine_line` alarm. Harmless pack wordings are
+  listed in `find_meds._HARMLESS_RE` ("not more than", "then stop", "avoid alcohol", "to complete" ...).
+- Tapers: "then reduce by N mg every N days / every week until stopped" is worked out into every step when the
+  arithmetic is exact (start - k x step). Any other dose-reduction wording (or a rule that does not divide
+  exactly) flags the whole medicine (`taper_unclear`), drops the first step's days from the duration, and tells
+  the patient to follow the written plan and ask the doctor.
+- Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
+  byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.

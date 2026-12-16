@@ -177,6 +177,8 @@ def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[
     if m.max_per_day:
         out.append(f"   - {max_hi(m.max_per_day)}")
     out += [f"   - {extra_hi(e, missing if missing is not None else [])}" for e in m.extra_as_written]
+    if m.taper_unclear:
+        out.append(f"   - {P.TAPER_UNCLEAR}")
     d = reference.drug(m.generic)
     if d and d.purpose:
         hi = P.PURPOSES.get(d.purpose.lower().rstrip("."))
@@ -229,6 +231,10 @@ def stop_hi(s, take_generics: set[str]) -> list[str]:
         r = P.STOP_REASONS.get(s.reason.lower().strip())
         out.append(f"  {P.REASON}: {r}।" if r else f"  {P.REASON} ({P.FALLBACK}): {s.reason}.")
     return out
+
+
+def do_not_hi(s) -> str:
+    return "- " + P.DO_NOT_TAKE.format(name=cp.stop_entry(s))
 
 
 def follow_up_hi(f) -> str:
@@ -302,11 +308,12 @@ def build(plan: Plan) -> tuple[str, list[str]]:
     if plan.continue_previous:
         lines.append("- " + continue_hi(plan.continue_previous))
 
-    if plan.stops:
+    if plan.stops or plan.do_not_take:
         take = {m.generic for m in plan.medicines}
         lines += ["", P.STOP]
         for s in plan.stops:
             lines += stop_hi(s, take)
+        lines += [do_not_hi(s) for s in plan.do_not_take]
 
     lines += _section(P.WARNING, plan.warning_signs, missing)
     lines += _section(P.DIET, plan.diet, missing)

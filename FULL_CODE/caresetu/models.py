@@ -44,6 +44,7 @@ class Medicine:
     duration_as_written: str | None = None
     taper: list[TaperStep] | None = None
     taper_ends_stop: bool = False  # the taper is written to end with 'then stop'
+    taper_unclear: bool = False  # the line talks about reducing the dose but the steps could not all be read
     is_sos: bool = False
     sos_indication_as_written: str | None = None
     max_per_day: str | None = None  # e.g. "max 4 doses/day" as written
@@ -84,6 +85,9 @@ class Plan:
     diagnosis: list[str] = field(default_factory=list)
     medicines: list[Medicine] = field(default_factory=list)
     stops: list[StopItem] = field(default_factory=list)
+    # lines that say not to take a medicine without a clear STOP ('- completed, do not give', 'hold X'):
+    # kept off the medicine list, shown as 'do not take', and always flagged for a human
+    do_not_take: list[StopItem] = field(default_factory=list)
     continue_previous: str | None = None
     warning_signs: list[str] = field(default_factory=list)
     diet: list[str] = field(default_factory=list)

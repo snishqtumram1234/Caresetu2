@@ -2,7 +2,16 @@
 
 Every non-empty line of the medications section (and of a separate STOP block) becomes exactly one MedLine:
 medicine | stop | continue_previous | taper_step (a table 'then' row that belongs to the medicine above) |
-nonmed (table border, column header). The medicine of a line is the reference drug named FIRST on that line
+negated (the line says not to take the drug, without a clear STOP) | nonmed (table border, column header).
+
+Safety rules for negation words (audit 2026-12-16):
+- a line that STARTS with a clear stop verb ('Do not take X', 'Discontinue X', 'Stop taking X') is a stop;
+- 'hold / withhold / omit / avoid X', or a drug negated after its name ('X - completed, do not give',
+  'X (stopped)'), is 'negated': never a medicine to take, and always an alarm for a human;
+- any other negation word left in a medicine line (after the harmless ones in _HARMLESS_RE are removed) keeps
+  the medicine but marks it note='meaning_check', which raises an alarm and a review flag.
+
+The medicine of a line is the reference drug named FIRST on that line
 (later names are instructions such as 'keep 4 h apart from calcium / iron' or 'switched to Ticagrelor').
 """
 
@@ -19,6 +28,35 @@ TABLE_COLUMNS = ["no", "medicine", "dose", "route", "frequency", "duration", "in
 
 _BULLET_RE = re.compile(r"^\s*(?:\d{1,2}[.)]\s+|[-•*]\s+)")
 _STOP_RE = re.compile(r"^(?:STOP|Stop|stop)\b[\s:]*")
+_NEG_VERB = r"(?:do\s*n[o'’]?t|don['’]?t|never)\s+(?:take|give|use|continue|restart|resume|start)"
+# a line that starts by telling the patient to stop the medicine: as clear as 'STOP'
+_STOP_LEAD_RE = re.compile(
+    r"^(?:please\s+)?(?:stop(?:ped)?\s+taking|" + _NEG_VERB + r"|discontinued?|no\s+more|no\s+longer\s+take|"
+    r"not\s+to\s+be\s+(?:taken|given|continued)|cease)\b[\s:,-]*",
+    re.I,
+)
+# a line that starts with a pause / avoid word: not a medicine to take, but not clearly a stop either
+_HOLD_LEAD_RE = re.compile(r"^(?:hold|withhold|omit|avoid|skip|pause|suspend)\b[\s:,-]*", re.I)
+# negation words that are harmless inside a medicine line
+# (seen in the pack: maxima, taper ends, alcohol advice)
+_HARMLESS_RE = re.compile(
+    r"\b(?:not|no)\s+more\s+than\b|\bthen\s+stop\b|\b(?:until|till)\s+stopped\b|\bto\s+complete\b|"
+    r"\b(?:avoid|no)\s+(?:alcohol|driving|smoking|sun(?:light)?|grapefruit)\b(?:\s+during\s+(?:the\s+)?course)?|"
+    r"\b(?:do\s*n[o'’]?t|don['’]?t)\s+(?:stop|miss|skip|crush|chew|break|swallow|split|open)\b|"
+    r"\bnot\s+(?:to\s+be\s+)?(?:crushed|chewed|swallowed)\b",
+    re.I,
+)
+_NEG_WORD = (
+    r"(?:"
+    + _NEG_VERB
+    + r"|discontinued?|stopped|stop|completed|withh?old|hold|omit(?:ted)?|cease[ds]?|avoid)"
+)
+# negation of the drug itself: the negation word ends the phrase
+# ('- completed, do not give', '(stopped)', ': stop')
+_NEGATED_AFTER_RE = re.compile(
+    r"\b" + _NEG_WORD + r"(?:\s+(?:it|this|any\s*more|anymore))?\s*(?:$|[).,;:])", re.I
+)
+_MEANING_RE = re.compile(r"\b(?:" + _NEG_WORD + r"|do\s*n[o'’]?t|don['’]?t|never|not)\b", re.I)
 _CONT_RE = re.compile(r"^(?:to\s+)?continue\s+(?:all\s+|other\s+)?(?:previous|prior|old|usual)\b", re.I)
 _PREFIX_RE = re.compile(
     r"^(?:Tab(?:let)?s?\.?|T\.|Cap(?:sule)?s?\.?|C\.|Inj(?:ection)?\.?|Syp\.?|Syrup|Inh(?:aler)?\.?|MDI|"
@@ -150,18 +188,49 @@ def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLin
         row = dict(zip(TABLE_COLUMNS, padded, strict=True))
         if not row["no"] and re.match(r"^then\b", row["medicine"], re.I):
             return MedLine("taper_step", ln, raw, cells=row)
-        hit = first_drug(row["medicine"])
-        return MedLine("medicine", ln, raw, cells=row, generic=hit.generic if hit else None)
+        lead = _STOP_LEAD_RE.match(row["medicine"]) or _HOLD_LEAD_RE.match(row["medicine"])
+        name_cell = row["medicine"][lead.end() :] if lead else row["medicine"]
+        hit = first_drug(name_cell)
+        g = hit.generic if hit else None
+        if lead and _STOP_LEAD_RE.match(row["medicine"]):
+            return MedLine("stop", ln, name_cell, cells=row, generic=g)
+        if lead:
+            return MedLine("negated", ln, raw, cells=row, generic=g, note=lead.group(0).strip(" :,-"))
+        rest = " ; ".join(row[k] for k in ("medicine", "dose", "frequency", "duration", "instructions"))
+        return _negation_check(MedLine("medicine", ln, raw, cells=row, generic=g), rest)
     text = strip_bullet(raw)
     if _CONT_RE.match(text):
         return MedLine("continue_previous", ln, text)
-    stop = _STOP_RE.match(text)
+    stop = (_STOP_RE.match(text) or _STOP_LEAD_RE.match(text)) if not in_stop_block else None
     if stop or in_stop_block:
         body = text[stop.end() :] if stop else text
         hit = first_drug(body)
         return MedLine("stop", ln, body, generic=hit.generic if hit else None)
+    hold = _HOLD_LEAD_RE.match(text)
+    if hold:
+        hit = first_drug(text[hold.end() :])
+        return MedLine(
+            "negated",
+            ln,
+            text[hold.end() :],
+            generic=hit.generic if hit else None,
+            note=hold.group(0).strip(" :,-"),
+        )
     hit = first_drug(text)
-    return MedLine("medicine", ln, text, generic=hit.generic if hit else None)
+    ml = MedLine("medicine", ln, text, generic=hit.generic if hit else None)
+    return _negation_check(ml, text[hit.end :] if hit else text)
+
+
+def _negation_check(ml: MedLine, after_name: str) -> MedLine:
+    """'negated' when the drug itself is negated after its name; note 'meaning_check' for any other negation
+    word that is not a known harmless one (the medicine is kept, a human must check it)."""
+    rest = _HARMLESS_RE.sub(" ", after_name)
+    neg = _NEGATED_AFTER_RE.search(rest)
+    if neg:
+        ml.kind, ml.note = "negated", neg.group(0).strip(" ).,;:")
+    elif _MEANING_RE.search(rest):
+        ml.note = "meaning_check: " + _MEANING_RE.search(rest).group(0)
+    return ml
 
 
 def build_medicine(ml: MedLine) -> Medicine:
