@@ -25,3 +25,5 @@
 | 2026-12-16 | 10 | Hindi advice = translation memory keyed on our own plain-English sentences (+ Hindi frame fallback, flagged) | Advice vocabulary is closed (148 plain sentences on 2,000 summaries); hand-checked Hindi beats word-by-word output. Unknown lines are kept, never dropped, and shown for review. |
 | 2026-12-16 | 10 | Hindi frequency written as a count ('दिन में 2 बार' for BD) | Documented conversion of the frequency code, as in the gold Hindi plans; tests check every bank entry keeps exactly the numbers of its English sentence. |
 | 2026-12-16 | 10 | Hospital name translated through a small place-name table, else kept in Latin | Only one fictional hospital in the pack; a table entry, not a rule tied to one summary. |
+| 2026-12-16 | 11 | No holdout-specific fixes | Holdout scored 1.0 at first read; every failure bucket empty, so there was nothing to generalise from. |
+| 2026-12-16 | 11 | make_submission.py validates its own output (ids, UTF-8, official format + translation checks) and exits 1 on any problem | The submission file is the one artefact that cannot be wrong. |

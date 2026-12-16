@@ -179,7 +179,7 @@ average FK ≤ 8. **Fix-round cap: 5.**
 **Done when:** build-150 translation text score ≥ 0.95 average; 0 translations scored 0.
 **Fix-round cap: 5.**
 
-### [ ] Chunk 11 — Full scoring and hardening
+### [x] Chunk 11 — Full scoring and hardening
 **Goal:** best honest score; zero crashes; final test submission.
 **Steps:**
 1. `score_dev.py --subset build` and `--subset holdout`; `check_all.py` on 2,000.

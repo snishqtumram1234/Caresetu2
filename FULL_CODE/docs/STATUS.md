@@ -2,6 +2,21 @@
 
 Newest entry first. Read this first.
 
+## Chunk 11 — Full scoring and hardening (2026-12-16) — DONE (fix rounds used: 0 of 8)
+- **T-build met** (build-150 PRIMARY 1.0000, 0 penalties), **T-hold met** (holdout-50 1.0000, 0 penalties),
+  **T-all met** (2,000 summaries: 0 crashes, 0 accounting alarms). Official command line on dev-200
+  (`evaluate.py --submission dev_predictions.jsonl --truth data/dev_fact_key.jsonl`): 1.0000.
+- `failure_report.py`: ranked buckets (dropped, invented, dose, freq, duration, follow-up, stop, text-EN,
+  text-HI) with one example each → all buckets empty on build, holdout and all-dev.
+- `submission/H2_predictions.jsonl` regenerated for the 300 test ids: 300 lines, 300 unique ids = test_ids.csv,
+  UTF-8, official format validator + translation check pass on every line; two runs byte-identical.
+  `make_submission.py` now validates and exits non-zero on any problem.
+- Robustness tests: empty / garbage / truncated table / CRLF / unknown drug / impossible date / 20k-char inputs
+  → never raises, always a valid line; unknown drug never invented; output deterministic.
+- SCORES.md has the final table plus an honest note on what 1.0 does and does not mean.
+- Tests: 410 passed; ruff clean. Note: check_all.py now takes ~2–3 min (translation checks on 2,000).
+- Next: Chunk 12 — web app (clinician review + fridge sheet).
+
 ## Chunk 10 — Hindi plan (2026-12-16) — DONE (fix rounds used: 1 of 5)
 - `phrases_hi.py` (style of the 50 gold Hindi plans): headings, frequency / timing / duration / dose-form words,
   Hindi purpose for all 81 reference drugs, stop reasons, places, visit purposes, tests, an advice translation
