@@ -7,6 +7,7 @@ from datetime import datetime
 
 from . import config, fields, reference
 from .accounting import account
+from .advice import fill_advice
 from .care_plan import build_line
 from .find_meds import build_medicine, build_stop, classify
 from .models import Flag, Plan, Result
@@ -61,6 +62,7 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
         fields.apply(med, parsed)
         plan.flags.extend(med.flags)
     plan.medicines = [e[0] for e in entries]
+    fill_advice(plan, sec)
     state["entries"] = entries
     state["med_lines"] = med_lines
     acc = account(norm, sec, med_lines, [m.generic for m in plan.medicines])

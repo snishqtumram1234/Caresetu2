@@ -2,6 +2,16 @@
 
 Newest entry first. Read this first.
 
+## Chunk 07 — Dates, follow-ups, advice (2026-12-16) — DONE (fix rounds used: 2 of 4)
+- `dates.py` (all day-first formats → ISO, with tests), `advice.py`: warning signs / diet / activity / wound
+  care / other advice kept line by line as written; follow-ups only from the follow-up section, in 4 line
+  shapes (purpose - OPD on date; OPD on date - purpose [with tests]; purpose in OPD on date. Please bring: …;
+  test done on date at lab) with date, with whom, purpose, tests to bring.
+- build-150 and holdout-50: follow-up dates, with whom, purpose, tests **all exact**; all five advice lists
+  exact. All 2,000: every follow-up line has exactly one date; 0 crashes, 0 alarms.
+- Tests: 197 passed; ruff clean.
+- Next: Chunk 08 — the structured care_plan (scorer-safe strings).
+
 ## Chunk 06 — Read the fields (2026-12-16) — DONE (fix rounds used: 2 of 8)
 - `fields.py`: dose (mg/mcg/IU/units/ml, brand numbers via reference units, half tablets, puffs/drops/tablets,
   split insulin as `12-0-6 U` or per meal), frequency code + slot pattern (codes, slots, narrative, SOS, weekly,

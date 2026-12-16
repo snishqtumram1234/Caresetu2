@@ -33,6 +33,9 @@ MED_FIELDS = [
 ]
 
 
+ADVICE_FIELDS = ["warning_signs", "diet", "activity", "wound_care", "other_advice"]
+
+
 def norm_val(field: str, v):
     if field == "taper" and v:
         return [(s["dose_value"], s["dose_unit"], s["frequency_code"], s["duration_days"]) for s in v]
@@ -76,6 +79,17 @@ def compare(ids: list[str], fields: list[str]) -> dict:
         stats["continue_prev_ok"] += cp_ok
         if not cp_ok:
             examples["continue_previous"].append((sid, f"ours={res.plan.continue_previous!r}"))
+        for f in ADVICE_FIELDS:
+            ok = getattr(res.plan, f) == k[f]
+            stats[f"advice:{f}"] += ok
+            if not ok:
+                examples[f"advice:{f}"].append((sid, f"ours={getattr(res.plan, f)} key={k[f]}"))
+        our_fu = [(x.date, x.with_whom, x.purpose, x.tests_to_bring) for x in res.plan.follow_ups]
+        key_fu = [(x["date"], x["with_whom"], x["purpose"], x["tests_to_bring"]) for x in k["follow_ups"]]
+        stats["follow_up_dates"] += [x[0] for x in our_fu] == [x[0] for x in key_fu]
+        stats["follow_up_all"] += our_fu == key_fu
+        if our_fu != key_fu:
+            examples["follow_up"].append((sid, f"ours={our_fu} key={key_fu}"))
         if our_meds != key_meds:
             continue
         for m, km in zip(res.plan.medicines, k["medicines"], strict=True):
@@ -108,6 +122,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  medicine list exact : {s['med_list_exact']}/{n}")
     print(f"  stop list exact     : {s['stop_list_exact']}/{n}")
     print(f"  continue-previous   : {s['continue_prev_ok']}/{n}")
+    print(
+        f"  follow-up dates     : {s['follow_up_dates']}/{n}   (whom/purpose/tests: {s['follow_up_all']})"
+    )
+    for f in ADVICE_FIELDS:
+        print(f"  {f:<20}: {s['advice:' + f]}/{n}")
     for f in fields:
         if s[f"n:{f}"]:
             print(f"  {f:<16}: {s[f'ok:{f}']}/{s[f'n:{f}']} = {s[f'ok:{f}'] / s[f'n:{f}']:.3f}")

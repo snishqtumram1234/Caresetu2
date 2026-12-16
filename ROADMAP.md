@@ -127,7 +127,7 @@ holdout overall match rate recorded; all-2,000 alarms listed. **Fix-round cap: 6
 taper, slot_doses (or remaining mismatches listed with reason); holdout numbers recorded.
 **Fix-round cap: 8.**
 
-### [ ] Chunk 07 — Dates, follow-ups and advice
+### [x] Chunk 07 — Dates, follow-ups and advice
 **Goal:** follow-ups, warnings, diet, activity, wound care, other advice — exactly as the key.
 **Steps:**
 1. `dates.py`: every day-first format seen in the inventory → ISO; tests per format.
