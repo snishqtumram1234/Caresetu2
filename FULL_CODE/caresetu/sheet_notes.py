@@ -4,8 +4,8 @@
 - strength_label: the product strength exactly as written on the medicine line ('6/200 mcg', '0.5%',
   'Iron 60 mg + Folic acid 500 mcg', 'Budamate 200'). Never taken from the drug reference: if the line
   does not write it, nothing is shown.
-- pending_results: tests the summary marks as not ready at discharge ('HPE: awaited'). Stated as a fact only;
-  no instruction is added (the clinician decides what to tell the patient; see the pending_result flag).
+- pending_results: tests the summary marks as not ready at discharge ('HPE: awaited'). Stated as a fact only
+  (a remark on the sheet and the review screen); no instruction is added and no tick is needed.
 
 Every number printed here is copied from the source line.
 """

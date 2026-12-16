@@ -33,6 +33,7 @@
       {% if s.checks %}<div class="flagbox"><b>Needs clinician check ({{ s.checks|length }}):</b>
         <ul>{% for it in s.checks %}<li>{{ it.text }}</li>{% endfor %}</ul></div>
       {% else %}<div class="okbox">No flags or accounting alarms: every line of the medicine section was used.</div>{% endif %}
+      {% if s.remarks %}<div class="pendingbox"><b>Remark:</b> {{ s.remarks|join(" ") }}</div>{% endif %}
 
       <h4>Medicines ({{ s.medicines|length }})</h4>
       <table class="mini">

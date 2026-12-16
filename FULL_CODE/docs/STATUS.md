@@ -15,9 +15,10 @@
 - Product strength exactly as written ("Strength on the pack: 6/200 mcg", "0.5%", "Iron 60 mg + Folic acid 500 mcg",
   "Budamate 200"): 546 medicines. Never taken from the drug reference; not shown if the line does not write it.
 - Tests not ready at discharge ("HPE: awaited", 200 summaries): stated as a fact in a "Test results not ready yet"
-  box, plus a `pending_result` review flag the clinician must tick. No instruction is added.
+  box on the sheet and as a "Remarks" note on the review screen (v2.3: a remark, not an item to tick, at the
+  user's request). No instruction is added.
 - Checks: dev 200 still 1.0000, 0 penalties; 2,000 summaries 0 crashes / alarms, Hindi all pass; 458 tests.
-  Submission: only the unscored `flags` field changed (30 test lines get the pending-result flag).
+  Submission: byte-identical to v2.1 (the remark is not written into the submission).
 - Not fixed (judged minor): diagnosis not on the sheet; "ER" dropped from 70 generic names; "(POD n)" dropped.
 
 **Post-v2.0 fix (2026-12-16, tag v2.1) — two gaps found by reading a test fridge sheet by eye:**

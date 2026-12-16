@@ -107,8 +107,8 @@ def test_pending_results_found_and_stated_as_fact_only():
     assert "HPE" in sheet_notes.pending_hi("HPE")
 
 
-def test_pending_result_raises_a_review_flag():
+def test_pending_result_is_a_remark_not_a_flag():
     text = "Investigations:\n  * Hb 12 g/dl; HPE: awaited\nRx on discharge:\n1. T. Pan 40 OD x 5/7\n"
     res = process("T", text)
     assert res.plan.pending_results == ["HPE"]
-    assert any(f.code == "pending_result" for f in res.flags)
+    assert not any("HPE" in f.message for f in res.flags)

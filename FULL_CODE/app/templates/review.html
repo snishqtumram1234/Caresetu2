@@ -24,6 +24,9 @@
     {% endif %}
   </form>
 </section>
+{% if remarks %}<section class="card pendingbox"><h2>Remarks</h2>
+  <ul>{% for r in remarks %}<li>{{ r }}</li>{% endfor %}</ul>
+  <p class="muted">For information only: also printed on the fridge sheet; no tick needed.</p></section>{% endif %}
 
 <div class="cols review">
   <section class="card source">

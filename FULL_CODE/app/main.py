@@ -130,6 +130,7 @@ def review(request: Request, sid: str):
             "line": res.line,
             "rows": rows,
             "items": views.review_items(res),
+            "remarks": views.remarks(res),
             "approved": APPROVED.get(sid, set()),
             "is_approved": is_approved(sid),
             "source": views.highlighted_source(res),

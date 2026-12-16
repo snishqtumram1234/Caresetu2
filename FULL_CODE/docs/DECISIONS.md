@@ -39,3 +39,4 @@
 | 2026-12-16 | post-14 | Sheet-only notes for taper steps, strength, pending tests (sheet_notes.py) | The scorer reads amounts in name/dose fields as the dose, so strengths stay out of the scored fields. |
 | 2026-12-16 | post-14 | Strength shown only when written on the line; brand numbers shown as written ('Budamate 200') | A strength from the drug reference would be a number the summary did not state. |
 | 2026-12-16 | post-14 | Pending test stated as a fact + review flag, no 'ask at your visit' | The summary gives no instruction about it; the clinician decides what to tell the patient. |
+| 2026-12-16 | post-14 | Pending test is a remark, not a review flag (v2.3) | User decision: no tick needed for it; the sheet and review screen still show it as a fact. The rest of the approval gate is unchanged. |

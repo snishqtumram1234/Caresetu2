@@ -157,8 +157,9 @@ def test_sheet_shows_taper_steps_strength_and_pending_result(client):
     r = client.post("/paste", data={"text": NOTES_PASTE}, follow_redirects=False)
     sid = r.headers["location"].rsplit("/", 1)[1]
     texts = [it.text for it in main.views.review_items(main._result(sid))]
-    assert any("HPE" in t for t in texts)  # clinician must tick the pending result
-    _approve_all(client, sid)
+    assert not any("HPE" in t for t in texts)  # a remark, not an item to tick
+    assert "Remarks" in client.get(f"/review/{sid}").text
+    client.post(f"/review/{sid}/approve", data={"plan": "on"})  # final box only is enough
     en = client.get(f"/sheet/{sid}?lang=en").text
     assert "40 mg for 5 days → 20 mg for 3 days → then stop" in en
     assert "Strength on the pack: 100 mcg" in en and "not ready when you left hospital" in en

@@ -283,6 +283,11 @@ def highlighted_source(res: Result) -> list[dict]:
     return out
 
 
+def remarks(res: Result) -> list[str]:
+    """Information for the reviewer and the sheet; needs no tick (e.g. a test result not ready yet)."""
+    return [sheet_notes.pending_en(x) for x in res.plan.pending_results]
+
+
 def sample_model(res: Result, split: str) -> dict:
     """Everything the engine produced for one summary, for the /samples slider."""
     line, plan = res.line, res.plan
@@ -299,6 +304,7 @@ def sample_model(res: Result, split: str) -> dict:
         "continue_previous": cpl.get("continue_previous"),
         "n_advice": {k: len(cpl.get(k) or []) for k in ("warning_signs", "diet", "activity")},
         "checks": review_items(res),
+        "remarks": remarks(res),
         "text_en": line["plain_text_en"],
         "text_hi": line["translation"]["text"],
         "grade": line["readability"]["score"],
