@@ -132,3 +132,14 @@ def test_sheet_shows_route_extra_instructions_and_advice(client):
     assert "Food" in en and "salt" in en.lower() and "Activity" in en and "do not drive" in en.lower()
     hi = client.get(f"/sheet/{sid}?lang=hi").text
     assert "जीभ के नीचे" in hi and "5 मिनट" in hi and "खाना" in hi
+
+
+def test_samples_slider_shows_ten_random_summaries(client):
+    if not config.load_summaries():
+        pytest.skip("pack not present")
+    r = client.get("/samples?n=10&seed=7")
+    assert r.status_code == 200
+    assert r.text.count('class="slide"') == 10
+    assert "Plain-English plan" in r.text and "Hindi plan" in r.text
+    assert r.text == client.get("/samples?n=10&seed=7").text  # same seed, same set
+    assert "/samples?n=10" in client.get("/").text

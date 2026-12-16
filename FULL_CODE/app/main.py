@@ -7,6 +7,7 @@ summaries live in memory for the running process only (demo tool, synthetic data
 
 from __future__ import annotations
 
+import random
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -84,6 +85,21 @@ def index(request: Request):
         "index.html",
         {"splits": {k: v[:200] for k, v in _splits().items()}, "n_total": len(_summaries())},
     )
+
+
+@app.get("/samples", response_class=HTMLResponse)
+def samples(request: Request, n: int = 10, seed: int | None = None):
+    """A slider of n random summaries: source on the left, what the engine produced on the right.
+
+    Random on every visit; the seed is shown and can be passed back (?seed=...) to see the same set again."""
+    ids = sorted(_summaries())
+    if seed is None:
+        seed = random.SystemRandom().randrange(1, 1_000_000)
+    n = max(1, min(n, 30, len(ids))) if ids else 0
+    pick = random.Random(seed).sample(ids, n) if n else []
+    split_of = {i: s for s, lst in _splits().items() for i in lst}
+    slides = [views.sample_model(_result(sid), split_of.get(sid, "")) for sid in pick]
+    return templates.TemplateResponse(request, "samples.html", {"slides": slides, "seed": seed, "n": n})
 
 
 @app.post("/open")

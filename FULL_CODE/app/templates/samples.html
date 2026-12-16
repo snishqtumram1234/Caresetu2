@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ n }} random summaries · CareSetu 2.0{% endblock %}
+{% block content %}
+<div class="slidebar no-print">
+  <h1>{{ n }} random summaries → care plans</h1>
+  <div class="slidectl">
+    <button id="prev" aria-label="Previous summary">◀ Prev</button>
+    <span id="pos">1 / {{ n }}</span>
+    <button id="next" aria-label="Next summary">Next ▶</button>
+    <a class="btn" href="/samples?n={{ n }}">🔀 New random set</a>
+    <span class="muted">seed {{ seed }} · <a href="/samples?n={{ n }}&seed={{ seed }}">link to this set</a> · ← → keys work</span>
+  </div>
+  <div class="dots">{% for s in slides %}<button class="dotbtn" data-i="{{ loop.index0 }}" title="{{ s.sid }}">{{ loop.index }}</button>{% endfor %}</div>
+</div>
+
+{% for s in slides %}
+<section class="slide" data-i="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
+  <header class="slidehead">
+    <h2>{{ loop.index }}. {{ s.sid }}</h2>
+    <span class="pill">{{ s.split or "pasted" }}</span>
+    <span class="pill">{{ s.template }}</span>
+    <span class="muted">{{ s.patient }}</span>
+    <a class="btn small" href="/review/{{ s.sid }}">Open review / approve →</a>
+  </header>
+  <div class="slidegrid">
+    <div class="pane">
+      <h3>Input: discharge summary <span class="muted">(green = medicine line read, red = stop line)</span></h3>
+      <pre class="srcpre">{% for l in s.source %}<span class="ln {{ l.cls }}">{{ l.text }}</span>
+{% endfor %}</pre>
+    </div>
+    <div class="pane">
+      <h3>Output: what the engine produced</h3>
+      {% if s.checks %}<div class="flagbox"><b>Needs clinician check ({{ s.checks|length }}):</b>
+        <ul>{% for it in s.checks %}<li>{{ it.text }}</li>{% endfor %}</ul></div>
+      {% else %}<div class="okbox">No flags or accounting alarms: every line of the medicine section was used.</div>{% endif %}
+
+      <h4>Medicines ({{ s.medicines|length }})</h4>
+      <table class="mini">
+        <thead><tr><th>Name</th><th>Dose</th><th>Frequency</th><th>Timing</th><th>Duration</th></tr></thead>
+        <tbody>{% for m in s.medicines %}
+          <tr><td>{{ m.name }}</td><td>{{ m.dose }}</td><td>{{ m.frequency }}</td><td>{{ m.timing or "—" }}</td><td>{{ m.duration or "—" }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      {% if s.continue_previous %}<p class="muted">Continue previous: {{ s.continue_previous }}</p>{% endif %}
+      <p><b>Stop:</b> {{ s.stops|join(", ") if s.stops else "—" }}</p>
+      <p><b>Follow-ups:</b> {% for f in s.follow_ups %}{{ f.date }} ({{ f.with_whom }}){% if not loop.last %}; {% endif %}{% else %}—{% endfor %}</p>
+      <p class="muted">Warning signs {{ s.n_advice.warning_signs }} · diet {{ s.n_advice.diet }} · activity {{ s.n_advice.activity }} · readability grade {{ "%.1f"|format(s.grade) }}</p>
+
+      <details open><summary>Plain-English plan</summary><pre class="plan">{{ s.text_en }}</pre></details>
+      <details><summary>Hindi plan (हिंदी)</summary><pre class="plan" lang="hi">{{ s.text_hi }}</pre></details>
+    </div>
+  </div>
+</section>
+{% endfor %}
+
+<script>
+  // Tiny slider: show one slide at a time (no framework).
+  (function () {
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const dots = Array.from(document.querySelectorAll(".dotbtn"));
+    let cur = 0;
+    function show(i) {
+      if (!slides.length) { return; }
+      cur = (i + slides.length) % slides.length;
+      slides.forEach(function (s, k) { s.hidden = k !== cur; });
+      dots.forEach(function (d, k) { d.classList.toggle("on", k === cur); });
+      document.getElementById("pos").textContent = (cur + 1) + " / " + slides.length;
+    }
+    document.getElementById("prev").onclick = function () { show(cur - 1); };
+    document.getElementById("next").onclick = function () { show(cur + 1); };
+    dots.forEach(function (d) { d.onclick = function () { show(Number(d.dataset.i)); }; });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft") { show(cur - 1); }
+      if (e.key === "ArrowRight") { show(cur + 1); }
+    });
+    show(0);
+  })();
+</script>
+{% endblock %}

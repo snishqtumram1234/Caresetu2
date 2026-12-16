@@ -269,3 +269,25 @@ def highlighted_source(res: Result) -> list[dict]:
         cls = "med" if t in med_lines else "stop" if t in stop_lines else "medsec" if no in in_med else ""
         out.append({"no": no + 1, "text": text, "cls": cls})
     return out
+
+
+def sample_model(res: Result, split: str) -> dict:
+    """Everything the engine produced for one summary, for the /samples slider."""
+    line, plan = res.line, res.plan
+    cpl = line["care_plan"]
+    return {
+        "sid": plan.summary_id,
+        "split": split,
+        "template": plan.template or "",
+        "patient": plan.patient_name or "",
+        "source": highlighted_source(res),
+        "medicines": cpl["medicines"],
+        "stops": cpl["stop_medicines"],
+        "follow_ups": cpl["follow_ups"],
+        "continue_previous": cpl.get("continue_previous"),
+        "n_advice": {k: len(cpl.get(k) or []) for k in ("warning_signs", "diet", "activity")},
+        "checks": review_items(res),
+        "text_en": line["plain_text_en"],
+        "text_hi": line["translation"]["text"],
+        "grade": line["readability"]["score"],
+    }
