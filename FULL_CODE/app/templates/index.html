@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Open a discharge summary</h1>
-<p class="muted">{{ n_total }} summaries loaded from the official pack. The engine is deterministic rules only:
-every medicine, dose and date comes from the summary. A clinician reviews and approves before anything is printed.</p>
+<p class="muted">{{ n_total }} summaries loaded from the official pack. The engine is deterministic rules, plus a small
+trained line model that only finds the sections of unfamiliar layouts (such plans are always flagged): every
+medicine, dose and date comes from the summary. A clinician reviews and approves, under their name, before
+anything is printed.</p>
 <p><a class="btn" href="/samples?n=10">▶ See 10 random summaries → care plans (slider)</a></p>
 <div class="cols">
   <form class="card" method="post" action="/open">
