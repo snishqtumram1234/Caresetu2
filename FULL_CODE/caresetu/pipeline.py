@@ -15,6 +15,7 @@ from .normalize import normalize
 from .readability import fk_grade
 from .sections import Sections, header_fields, split_sections
 from .writer_en import write_en
+from .writer_hi import build as build_hi
 from .writer_hi import write_hi
 
 
@@ -100,7 +101,14 @@ def process(summary_id: str, text: str) -> Result:
         )
     try:
         text_en = write_en(plan)
-        text_hi = write_hi(plan)
+        text_hi, untranslated = build_hi(plan)
+        for sentence in untranslated:
+            plan.flags.append(
+                Flag(
+                    "hindi_fallback",
+                    f"Hindi text keeps this line in English (no phrase-bank entry): {sentence}",
+                )
+            )
         line = build_line(plan, text_en, text_hi, fk_grade(text_en))
     except Exception as exc:  # noqa: BLE001 - never raise
         _log_error(summary_id, exc)

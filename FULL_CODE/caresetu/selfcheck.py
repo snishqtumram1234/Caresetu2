@@ -65,3 +65,13 @@ def text_checks(line: dict, source: str) -> dict:
         "foreign_en": foreign_drugs(en, source),
         "foreign_hi": foreign_drugs(hi, source),
     }
+
+
+def translation_details(line: dict) -> dict:
+    """The official translation check on our Hindi text: ok flag + native share, Latin-word share, top-word
+    share, length ratio, function words."""
+    ev = scorer()
+    tr = (line.get("translation") or {}).get("text") or ""
+    ok, det = ev.translation_check(tr, "hi", line.get("plain_text_en") or "", _lexicon())
+    det["ok"] = ok
+    return det

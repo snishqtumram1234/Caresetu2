@@ -2,6 +2,22 @@
 
 Newest entry first. Read this first.
 
+## Chunk 10 — Hindi plan (2026-12-16) — DONE (fix rounds used: 1 of 5)
+- `phrases_hi.py` (style of the 50 gold Hindi plans): headings, frequency / timing / duration / dose-form words,
+  Hindi purpose for all 81 reference drugs, stop reasons, places, visit purposes, tests, an advice translation
+  memory keyed on our own plain-English sentences (148 distinct in 2,000 summaries), and diagnosis term rules
+  (leftmost-longest, with number / date groups; covers all 74 diagnosis patterns).
+- `writer_hi.py`: same content and order as English; drug names, doses, numbers in Latin with Western digits;
+  dates YYYY-MM-DD (+ Hindi weekday). A sentence the bank does not know is kept in English inside a Hindi frame
+  and flagged `hindi_fallback` for review (never dropped). Today: 0 such lines on 2,000.
+- Scores: build-150 PRIMARY **1.0000**, holdout-50 PRIMARY **1.0000** (structured 1.0, EN and Hindi coverage
+  1.0, 0 translations failing, 0 penalties).
+- All 2,000 Hindi texts pass the official translation check: min native share 0.881 (≥ 0.50), max Latin-word
+  share 0.015 (≤ 0.35), max top-word 0.049 (≤ 0.15), length ratio 0.93–1.04 (0.4–3.0), ≥ 19 function words (≥ 3);
+  Hindi copy share max 0.033. Every diagnosis line fully translated.
+- Bug found by the new tests: one purpose key had capital 'INR' → acenocoumarol purpose missing in Hindi; fixed.
+- Tests: 399 passed; ruff clean. Next: Chunk 11 — full scoring, hardening, final submission file.
+
 ## Chunk 09 — English plain-language plan + readability (2026-12-16) — DONE (fix rounds used: 2 of 5)
 - `writer_en.py`: gold-style layout (title, name/age, discharge date, why in hospital, medicines one block
   each: `N. Name dose` line, how-to line, daily max on its own line, purpose from drug_reference; continue-previous

@@ -165,7 +165,7 @@ taper, slot_doses (or remaining mismatches listed with reason); holdout numbers 
 **Done when:** build-150 English text score ≥ 0.98 on average; copy share ≤ 0.35 everywhere;
 average FK ≤ 8. **Fix-round cap: 5.**
 
-### [ ] Chunk 10 — Hindi plan
+### [x] Chunk 10 — Hindi plan
 **Goal:** `translation.text` in Hindi that passes every translation check.
 **Steps:**
 1. `writer_hi.py`: same structure as English, built from a phrase bank

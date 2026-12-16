@@ -479,7 +479,7 @@ PHRASE_RULES: list[tuple[str, str]] = [
     (r"\b(?:repeat CXR|repeat chest X-ray)\b", "chest X-ray again"),
     (r"\bcheck X-ray\b", "follow-up X-ray"),
     (r"\bphysiotherapy session\b", "physiotherapy"),
-    (r"\bPT/INR check\b|\bINR test\b", "INR blood test (how thin the blood is)"),
+    (r"\bPT/INR check\b|\bINR test\b", "blood test to check how thin the blood is (INR)"),
     (r"\b75 g OGTT \(glucose tolerance test\)|\b75 g OGTT\b", "75 g sugar drink test (OGTT)"),
     (r"\bhistopathology report\b|\bHPE report\b", "lab report on the removed tissue"),
     (r"\bSMBG chart\b|\bsugar chart\b", "sugar chart"),
@@ -501,7 +501,7 @@ PHRASE_RULES: list[tuple[str, str]] = [
     (r"\bCentral lab\b|\bHospital laboratory\b", "hospital laboratory"),
     (r"\bPhysiotherapy Dept\.|\bPhysiotherapy OPD\b", "Physiotherapy department"),
     (
-        r"\b6 week dose in (?:Immunisation clinic \(Paediatrics\)|Paediatric immunisation clinic)\b",
+        r"\b6 week dose in (?:Immunisation clinic \(Paediatrics\)|Paediatric immunisation clinic)",
         "Children's vaccination clinic (6-week dose)",
     ),
     (
@@ -615,29 +615,34 @@ def _digits(s: str) -> list[str]:
     return sorted(re.findall(r"\d+(?:\.\d+)?", s))
 
 
-def _rewrite(src: str) -> str:
-    """One left-to-right pass: at each position the longest matching phrase rule wins (ties: the earlier rule),
-    and replaced text is not rewritten again.  A replacement is used only if it brings in no new drug name
-    and no number that the source line does not hold."""
+def apply_rules(src: str, rules: list, guard: bool = True) -> str:
+    """One left-to-right pass: at each position the longest matching rule wins (ties: the earlier rule), and
+    replaced text is not rewritten again.  `rules` = [(compiled pattern, replacement string or function)].
+    With `guard`, a replacement is used only if it brings in no new drug name and no number that the source
+    does not hold."""
     src_drugs, src_digits = _drugs(src), set(_digits(src))
     out: list[str] = []
     i = 0
     while i < len(src):
         best = None
-        for pat, rep in _COMPILED:
+        for pat, rep in rules:
             m = pat.match(src, i)
             if m and m.end() > i and (best is None or m.end() > best[0].end()):
                 best = (m, rep)
         if best:
             m, rep = best
-            new = m.expand(rep)
-            if _drugs(new) <= src_drugs and set(_digits(new)) <= src_digits:
+            new = rep(m) if callable(rep) else m.expand(rep)
+            if not guard or (_drugs(new) <= src_drugs and set(_digits(new)) <= src_digits):
                 out.append(new)
                 i = m.end()
                 continue
         out.append(src[i])
         i += 1
     return "".join(out)
+
+
+def _rewrite(src: str) -> str:
+    return apply_rules(src, _COMPILED)
 
 
 @lru_cache(maxsize=4096)

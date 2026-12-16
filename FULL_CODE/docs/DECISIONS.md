@@ -22,3 +22,6 @@
 | 2026-12-16 | 09 | Glossary abbreviations with two meanings (DM, IP, GA, ER, LA, MS…) or a drug in their meaning (NSAIDs, Rif) are never auto-expanded | Context decides the meaning; a wrong expansion would change the instruction. |
 | 2026-12-16 | 09 | Weekday + long date written next to the ISO follow-up date | Same date in words (a documented conversion, as in the gold plans); helps patients. |
 | 2026-12-16 | 09 | ruff E501 ignored only for the phrase-table files plain_en.py / phrases_hi.py | One regex alternative per source wording; wrapping makes the tables harder to audit. No test or check weakened. |
+| 2026-12-16 | 10 | Hindi advice = translation memory keyed on our own plain-English sentences (+ Hindi frame fallback, flagged) | Advice vocabulary is closed (148 plain sentences on 2,000 summaries); hand-checked Hindi beats word-by-word output. Unknown lines are kept, never dropped, and shown for review. |
+| 2026-12-16 | 10 | Hindi frequency written as a count ('दिन में 2 बार' for BD) | Documented conversion of the frequency code, as in the gold Hindi plans; tests check every bank entry keeps exactly the numbers of its English sentence. |
+| 2026-12-16 | 10 | Hospital name translated through a small place-name table, else kept in Latin | Only one fictional hospital in the pack; a table entry, not a rule tied to one summary. |

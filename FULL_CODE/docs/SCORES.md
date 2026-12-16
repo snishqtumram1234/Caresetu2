@@ -13,3 +13,5 @@ PRIMARY SCORE from the official `evaluate.py`. Build = 150 dev ids, holdout = 50
 | 2026-12-16 | 08 | holdout-50 | 0.8000 | 1.0000 / 1.0000 | 0.0000 | 0 (0 summaries) | structured care_plan |
 | 2026-12-16 | 09 | build-150 | 0.9000 | 1.0000 / 1.0000 | 0.5000 | 0 (0 summaries) | English writer |
 | 2026-12-16 | 09 | holdout-50 | 0.9000 | 1.0000 / 1.0000 | 0.5000 | 0 (0 summaries) | English writer |
+| 2026-12-16 | 10 | build-150 | 1.0000 | 1.0000 / 1.0000 | 1.0000 | 0 (0 summaries) | Hindi writer |
+| 2026-12-16 | 10 | holdout-50 | 1.0000 | 1.0000 / 1.0000 | 1.0000 | 0 (0 summaries) | Hindi writer |

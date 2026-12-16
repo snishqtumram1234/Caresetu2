@@ -48,6 +48,8 @@ def main() -> int:
             c["summary_id"] = sid
             c["fk_grade"] = res.line["readability"]["score"]
             c["format_errors"] = selfcheck.format_errors(res.line)
+            c["translation"] = selfcheck.translation_details(res.line)
+            c["hindi_fallbacks"] = sum(f.code == "hindi_fallback" for f in res.flags)
             text_rows.append(c)
         if sid in key:
             k = key[sid]
@@ -81,6 +83,18 @@ def main() -> int:
                 if r["foreign_en"] or r["foreign_hi"]
             ],
             "fk_grade": stats("fk_grade"),
+            "translation_failed": [r["summary_id"] for r in text_rows if not r["translation"]["ok"]],
+            "translation_min_native_share": min(r["translation"]["native_share"] for r in text_rows),
+            "translation_max_latin_word_share": max(r["translation"]["latin_word_share"] for r in text_rows),
+            "translation_max_top_word_share": max(r["translation"]["top_word_share"] for r in text_rows),
+            "translation_length_ratio_range": [
+                min(r["translation"]["length_ratio"] for r in text_rows),
+                max(r["translation"]["length_ratio"] for r in text_rows),
+            ],
+            "translation_min_function_words": min(
+                r["translation"]["function_words_found"] for r in text_rows
+            ),
+            "texts_with_hindi_fallback": sum(1 for r in text_rows if r["hindi_fallbacks"]),
             "format_errors": [
                 {"summary_id": r["summary_id"], "errors": r["format_errors"]}
                 for r in text_rows
@@ -100,6 +114,14 @@ def main() -> int:
             f"text: copy_en {t['copy_en']}  copy_hi {t['copy_hi']}  over 0.35: {len(t['copy_over_0_35'])}  "
             f"foreign-drug texts: {len(t['foreign_drug_mentions'])}  FK {t['fk_grade']}  "
             f"format errors: {len(t['format_errors'])}"
+        )
+        print(
+            f"hindi: failed {len(t['translation_failed'])}  min native {t['translation_min_native_share']}  "
+            f"max latin {t['translation_max_latin_word_share']}  "
+            f"max top-word {t['translation_max_top_word_share']}  "
+            f"length ratio {t['translation_length_ratio_range']}  min function words "
+            f"{t['translation_min_function_words']}  "
+            f"texts with fallback lines {t['texts_with_hindi_fallback']}"
         )
     print(f"written {out}")
     return 1 if crashes else 0

@@ -1,12 +1,307 @@
-"""Hindi plan from a phrase bank (Latin drug names, Western digits, ISO dates)."""
+"""Hindi plan from the phrase bank (Latin drug names, Western digits, ISO dates).
+
+Same content and order as the English plan (writer_en).  Every sentence comes from phrases_hi:
+fixed templates for medicines / sections / visits, the advice translation memory, and diagnosis term rules.
+A sentence the bank does not know is never dropped: it is kept in English inside a Hindi frame
+(phrases_hi.FALLBACK) and reported by `fallbacks()` so the review screen can flag it.
+"""
 
 from __future__ import annotations
 
-from .models import Plan
+import re
+from datetime import date
+
+from . import care_plan as cp
+from . import dates, plain_en, reference
+from . import phrases_hi as P
+from .fields import to_float
+from .models import Medicine, Plan
+from .writer_en import hospital_name
+
+
+def long_date_hi(iso: str) -> str:
+    d = date.fromisoformat(iso)
+    return f"{P.DAYS[d.weekday()]}, {d.day} {P.MONTHS[d.month - 1]} {d.year}"
+
+
+def _count(n: str, unit: str) -> str:
+    return f"{n} {P.FORM_WORD[unit]}"
+
+
+def amount_hi(value: str, unit: str) -> str:
+    if unit in P.FORM_WORD:
+        return _count(value, unit)
+    return f"{value} {unit}"
+
+
+def dose_hi(m: Medicine) -> str | None:
+    """Same numbers and units as care_plan.dose_string, Hindi words around them."""
+    if m.taper:
+        return f", {P.THEN} ".join(amount_hi(s.dose_value, s.dose_unit) for s in m.taper if s.dose_value)
+    if m.slot_doses:
+        return ", ".join(
+            f"{P.SLOT_MEALS[i]} {d} {m.dose_unit or 'units'}"
+            for i, d in enumerate(m.slot_doses)
+            if to_float(d) > 0
+        )
+    if m.dose_quantity and m.strength:
+        return f"{m.strength} वाली ½ गोली ({amount_hi(m.dose_value, m.dose_unit)})"
+    if m.dose_value and m.dose_unit:
+        return amount_hi(m.dose_value, m.dose_unit)
+    return None
+
+
+def per_dose_hi(m: Medicine) -> str:
+    form = (m.dose_form or "").lower()
+    if m.dose_quantity and m.strength:
+        return f"½ गोली ({amount_hi(m.dose_value, m.dose_unit)})"
+    if m.dose_unit in P.FORM_WORD:
+        return amount_hi(m.dose_value, m.dose_unit)
+    if m.dose_value and m.dose_unit:
+        amt = amount_hi(m.dose_value, m.dose_unit)
+        if form.startswith("tablet"):
+            return f"1 गोली ({amt})"
+        if form in ("capsule", "rotacap"):
+            return f"1 कैप्सूल ({amt})"
+        if form == "sachet":
+            return f"1 पाउच (sachet) ({amt})"
+        return amt
+    return ""
+
+
+def timing_hi(m: Medicine) -> str | None:
+    if m.timing is None:
+        return None
+    w = (m.timing_as_written or "").lower()
+    if m.timing == "before_breakfast" and re.search(r"30 min|½ hr|half an hour", w):
+        return P.HALF_HOUR_BEFORE_BREAKFAST
+    return P.TIMING.get(m.timing)
+
+
+def duration_hi(m: Medicine) -> str | None:
+    d = cp.duration_string(m)
+    if d is None:
+        return None
+    if d == "lifelong":
+        return P.DUR_LIFELONG
+    if d == "till next review":
+        return P.DUR_REVIEW
+    n, unit = d.split(" ", 1)
+    if unit.startswith("week"):
+        return P.DUR_WEEKS.format(n=n)
+    if unit.startswith("month"):
+        return P.DUR_MONTHS.format(n=n)
+    if unit.startswith("year"):
+        return P.DUR_YEARS.format(n=n)
+    return P.DUR_DAYS.format(n=n)
+
+
+def how_hi(m: Medicine) -> str:
+    if m.taper:
+        steps = []
+        for s in m.taper:
+            f = P.FREQ.get(s.frequency_code or "", "")
+            d = f" {s.duration_days} दिन तक" if s.duration_days else ""
+            steps.append(f"{amount_hi(s.dose_value, s.dose_unit)} {f}{d}".strip())
+        t = timing_hi(m)
+        return (
+            (f"{t}: " if t else "")
+            + f"पहले {steps[0]}"
+            + "".join(f", {P.THEN} {x}" for x in steps[1:])
+            + f"; {P.THEN_STOP}"
+        )
+    when = []
+    if m.slot_doses:
+        what = ", ".join(
+            f"{P.SLOT_MEALS[i]} {d} {m.dose_unit}" for i, d in enumerate(m.slot_doses) if to_float(d) > 0
+        )
+        verb = P.VERB["injection"]
+    else:
+        what = per_dose_hi(m)
+        verb = P.VERB.get(m.dose_form or "", P.TAKE)
+        if m.frequency_code:
+            if m.is_sos:
+                ind = P.SOS_FOR.get((m.sos_indication_as_written or "").lower().strip())
+                when.append(f"सिर्फ़ {ind}" if ind else P.FREQ["SOS"])
+            else:
+                when.append(P.FREQ[m.frequency_code])
+    t = timing_hi(m)
+    if t and not m.slot_doses:
+        when.append(t)
+    out = (", ".join(when) + ": " if when else "") + f"{what} {verb}".strip()
+    dur = duration_hi(m)
+    if dur:
+        out += f"; {dur}"
+    return out + "।"
+
+
+def max_hi(as_written: str) -> str:
+    s = as_written.strip().strip("()")
+    mm = re.search(
+        r"(?:max(?:imum)?|not more than|up to)\s*(\d+)\s*([a-z]+)\s*(?:/|per|in|a)\s*"
+        r"(?:day|24 ?h(?:ours|rs)?)\b",
+        s,
+        re.I,
+    )
+    if mm:
+        n, unit = mm.group(1), mm.group(2).lower()
+        if unit.startswith("dose"):
+            return P.MAX_DOSES.format(n=n)
+        word = {
+            "puff": "puffs",
+            "puffs": "puffs",
+            "tablet": "गोली",
+            "tablets": "गोली",
+            "tab": "गोली",
+            "tabs": "गोली",
+        }.get(unit, unit)
+        return P.MAX_UNITS.format(n=n, unit=word)
+    return P.MAX_OTHER.format(s=s)
+
+
+def medicine_block_hi(i: int, m: Medicine) -> list[str]:
+    head = f"{i}. {cp.display_name(m)}"
+    dose = dose_hi(m)
+    if dose:
+        head += f" {dose}"
+    out = [head, f"   - {how_hi(m)}"]
+    if m.max_per_day:
+        out.append(f"   - {max_hi(m.max_per_day)}")
+    d = reference.drug(m.generic)
+    if d and d.purpose:
+        hi = P.PURPOSES.get(d.purpose.lower().rstrip("."))
+        if hi:
+            out.append(f"   - {P.PURPOSE}: {hi}।")
+    return out
+
+
+def advice_hi(line: str, missing: list) -> str:
+    plain = plain_en.simplify(line)
+    hi = P.ADVICE_HI.get(P.key(plain))
+    if hi:
+        return hi + "।"
+    missing.append(plain)
+    return f"{P.FALLBACK}: {plain}."
+
+
+def diagnosis_hi(d: str, missing: list) -> str:
+    d = re.sub(r"^\s*\d+[.)]\s*", "", d).strip()
+    for start, end, _w, iso in sorted(dates.find_dates(d), reverse=True):
+        d = d[:start] + iso + d[end:]
+    out = plain_en.apply_rules(d, P.DIAG_COMPILED)
+    if out == d:
+        missing.append(d)
+        return f"{P.FALLBACK}: {d}."
+    return out.rstrip(".") + "।"
+
+
+def continue_hi(as_written: str) -> str:
+    m = re.search(r"for (.+?) as before", as_written, re.I)
+    if not m:
+        return P.CONTINUE_GENERIC
+    parts = [x.strip().lower() for x in re.split(r"\s+and\s+|,", m.group(1)) if x.strip()]
+    hi = [P.CONDITIONS.get(x) for x in parts]
+    if not all(hi):
+        return P.CONTINUE_GENERIC + f" ({m.group(1)})"
+    return P.CONTINUE.format(what=" और ".join(hi))
+
+
+def stop_hi(s, take_generics: set[str]) -> list[str]:
+    name = cp.stop_entry(s)
+    if s.generic in take_generics and s.strength:
+        base = name[: -len(s.strength)].strip() if name.endswith(s.strength) else name
+        # the old strength goes before the name, so it never falls in the dose window after the name
+        line = P.STOP_OLD_DOSE.format(name=base, strength=s.strength)
+    else:
+        line = P.STOP_LINE.format(name=name)
+    out = [f"- {line}"]
+    if s.reason:
+        r = P.STOP_REASONS.get(s.reason.lower().strip())
+        out.append(f"  {P.REASON}: {r}।" if r else f"  {P.REASON} ({P.FALLBACK}): {s.reason}.")
+    return out
+
+
+def follow_up_hi(f) -> str:
+    where_en = plain_en.simplify(f.with_whom) if f.with_whom else ""
+    where = P.PLACES.get(where_en.lower(), where_en or "अस्पताल")
+    text = f"- {f.date} ({long_date_hi(f.date)}): {where}।"
+    if f.purpose:
+        pe = plain_en.simplify(f.purpose)
+        text += " " + P.PURPOSES_FU.get(pe.lower(), pe) + "।"
+    if f.tests_to_bring:
+        tests = ", ".join(P.TESTS.get(t.lower().strip(), t) for t in f.tests_to_bring)
+        text += f" {P.BRING}: {tests} {P.REPORTS}।"
+    return text
+
+
+def _section(title: str, items: list[str], missing: list) -> list[str]:
+    if not items:
+        return []
+    return ["", title] + [f"- {advice_hi(x, missing)}" for x in items]
+
+
+def build(plan: Plan) -> tuple[str, list[str]]:
+    """-> (Hindi text, sentences the bank did not know)."""
+    missing: list[str] = []
+    hosp_en = hospital_name(plan)
+    hosp = P.HOSPITALS.get(hosp_en)
+    lines = [f"{P.TITLE} - {hosp or hosp_en}"]
+    who = []
+    if plan.patient_name:
+        who.append(f"{P.NAME}: {plan.patient_name}")
+    if plan.age:
+        who.append(f"{P.AGE}: {plan.age} {P.YEARS}" if plan.age.isdigit() else f"{P.AGE}: {plan.age}")
+    if who:
+        lines.append("    ".join(who))
+    if plan.dod:
+        lines.append(f"{P.WENT_HOME}: {plan.dod} ({long_date_hi(plan.dod)})")
+
+    diag = plan.diagnosis or []
+    if isinstance(diag, str):
+        diag = [diag]
+    if diag or plan.department:
+        lines += ["", P.WHY]
+        if plan.department:
+            dept = P.DEPARTMENTS.get(plan.department.lower(), plan.department)
+            lines.append(P.TREATED_BY.format(dept=dept))
+        lines += [f"- {diagnosis_hi(d, missing)}" for d in diag if d.strip()]
+
+    lines += ["", P.MEDICINES]
+    if plan.medicines:
+        for i, m in enumerate(plan.medicines, 1):
+            lines += medicine_block_hi(i, m)
+    else:
+        lines.append(P.NO_MEDICINES)
+    if plan.continue_previous:
+        lines.append("- " + continue_hi(plan.continue_previous))
+
+    if plan.stops:
+        take = {m.generic for m in plan.medicines}
+        lines += ["", P.STOP]
+        for s in plan.stops:
+            lines += stop_hi(s, take)
+
+    lines += _section(P.WARNING, plan.warning_signs, missing)
+    lines += _section(P.DIET, plan.diet, missing)
+    lines += _section(P.ACTIVITY, plan.activity, missing)
+    lines += _section(P.WOUND, plan.wound_care, missing)
+    lines += _section(P.OTHER, plan.other_advice, missing)
+
+    if plan.follow_ups:
+        lines += ["", P.VISITS]
+        lines += [follow_up_hi(f) for f in plan.follow_ups]
+
+    lines += [""]
+    lines.append(P.EMERGENCY.format(hosp=hosp) if hosp else P.EMERGENCY_GENERIC)
+    lines.append(P.UNCLEAR)
+    lines.append(P.SHOW)
+    return "\n".join(lines), missing
 
 
 def write_hi(plan: Plan) -> str:
-    lines = ["मेरी देखभाल योजना - चंद्रपुरी जिला अस्पताल", "", "आपकी दवाइयाँ (ठीक वैसे ही लें जैसा लिखा है)"]
-    lines += ["कृपया अपने डॉक्टर या नर्स से अपनी दवाइयों के बारे में पूछें।"]
-    lines += ["", "अगर कुछ भी समझ न आए, तो कोई भी दवा बदलने से पहले अपने डॉक्टर या नर्स से पूछें।"]
-    return "\n".join(lines)
+    return build(plan)[0]
+
+
+def fallbacks(plan: Plan) -> list[str]:
+    """Sentences kept in English inside a Hindi frame (shown for clinician / translator review)."""
+    return build(plan)[1]
