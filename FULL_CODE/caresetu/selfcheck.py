@@ -31,3 +31,37 @@ def format_errors(line: dict) -> list[str]:
     except ev.FormatError as e:
         return [str(e)]
     return []
+
+
+@lru_cache(maxsize=1)
+def _lexicon() -> dict:
+    return scorer().load_lexicon(config.DRUG_REFERENCE)
+
+
+def copy_share(text: str, source: str) -> float:
+    """Share of the text's content words in runs of >= 4 words copied from the source (scorer rule)."""
+    return scorer().shingle_copy_share(text, source)
+
+
+def foreign_drugs(text: str, source: str) -> list[str]:
+    """Drug names in our text that the source never mentions (each costs 0.25 of the text score).
+    'Mentioned' = the scorer's lexicon scan of the source plus our own reference match of the source
+    (brand / alias spellings such as 'IFA' or 'Pan 40' map to their generic)."""
+    from . import reference
+
+    ev = scorer()
+    lex = _lexicon()
+    in_source = ev.scan_text_drugs(source, lex) | {d.generic for d in reference.find_drugs(source)}
+    return sorted({min(s) for s in ev.scan_mentions(text, lex, skip_negated=True) if not (s & in_source)})
+
+
+def text_checks(line: dict, source: str) -> dict:
+    """Copy share and foreign drug names for the English and Hindi texts of one line."""
+    en = line.get("plain_text_en") or ""
+    hi = (line.get("translation") or {}).get("text") or ""
+    return {
+        "copy_en": copy_share(en, source),
+        "copy_hi": copy_share(hi, source),
+        "foreign_en": foreign_drugs(en, source),
+        "foreign_hi": foreign_drugs(hi, source),
+    }

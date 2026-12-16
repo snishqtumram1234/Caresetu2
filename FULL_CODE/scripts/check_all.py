@@ -1,4 +1,4 @@
-"""Run the pipeline on all 2,000 summaries: crashes, accounting alarms, section coverage.
+"""Run the pipeline on all 2,000 summaries: crashes, accounting alarms, section coverage, text checks.
 
 Usage (repo root):  python FULL_CODE/scripts/check_all.py
 Writes outputs/accounting_report.json.
@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import collections
 import json
+import statistics
 import sys
 
 import _bootstrap  # noqa: F401
 
-from caresetu import config
+from caresetu import config, selfcheck
 from caresetu.pipeline import process
 
 KEY_SECTIONS = ["medications", "advice", "warning_signs", "follow_up", "diagnosis", "course"]
@@ -27,6 +28,8 @@ def main() -> int:
     header_missing = collections.Counter()
     header_wrong = []
     alarm_types = collections.Counter()
+    text_rows = []
+    check_text = config.EVALUATE_PY.exists()
     for sid, text in texts.items():
         res = process(sid, text)
         if res.error:
@@ -40,6 +43,12 @@ def main() -> int:
             sec_found[k] += k in sec.headings
         for f in ["patient_name", "age", "sex", "doa", "dod"]:
             header_missing[f] += getattr(res.plan, f) is None
+        if check_text:
+            c = selfcheck.text_checks(res.line, text)
+            c["summary_id"] = sid
+            c["fk_grade"] = res.line["readability"]["score"]
+            c["format_errors"] = selfcheck.format_errors(res.line)
+            text_rows.append(c)
         if sid in key:
             k = key[sid]
             if (res.plan.doa, res.plan.dod) != (k["admission_date"], k["discharge_date"]):
@@ -56,6 +65,28 @@ def main() -> int:
         "header_missing": dict(header_missing),
         "dev_doa_dod_mismatch": header_wrong,
     }
+    if text_rows:
+
+        def stats(field):
+            v = [r[field] for r in text_rows if r[field] is not None]
+            return {"mean": round(statistics.mean(v), 3), "max": round(max(v), 3)}
+
+        report["text"] = {
+            "copy_en": stats("copy_en"),
+            "copy_hi": stats("copy_hi"),
+            "copy_over_0_35": [r["summary_id"] for r in text_rows if max(r["copy_en"], r["copy_hi"]) > 0.35],
+            "foreign_drug_mentions": [
+                {k: r[k] for k in ("summary_id", "foreign_en", "foreign_hi")}
+                for r in text_rows
+                if r["foreign_en"] or r["foreign_hi"]
+            ],
+            "fk_grade": stats("fk_grade"),
+            "format_errors": [
+                {"summary_id": r["summary_id"], "errors": r["format_errors"]}
+                for r in text_rows
+                if r["format_errors"]
+            ],
+        }
     config.OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     out = config.OUTPUTS_DIR / "accounting_report.json"
     out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -63,6 +94,13 @@ def main() -> int:
     print(f"templates: {dict(templates)}")
     print("sections found: " + ", ".join(f"{k} {sec_found[k]}/{n}" for k in KEY_SECTIONS))
     print(f"header missing: {dict(header_missing)}   dev DOA/DOD mismatches: {len(header_wrong)}")
+    if text_rows:
+        t = report["text"]
+        print(
+            f"text: copy_en {t['copy_en']}  copy_hi {t['copy_hi']}  over 0.35: {len(t['copy_over_0_35'])}  "
+            f"foreign-drug texts: {len(t['foreign_drug_mentions'])}  FK {t['fk_grade']}  "
+            f"format errors: {len(t['format_errors'])}"
+        )
     print(f"written {out}")
     return 1 if crashes else 0
 

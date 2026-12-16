@@ -2,6 +2,22 @@
 
 Newest entry first. Read this first.
 
+## Chunk 09 — English plain-language plan + readability (2026-12-16) — DONE (fix rounds used: 2 of 5)
+- `writer_en.py`: gold-style layout (title, name/age, discharge date, why in hospital, medicines one block
+  each: `N. Name dose` line, how-to line, daily max on its own line, purpose from drug_reference; continue-previous
+  note; stop list; warning signs; food; activity; wound care; other advice; visits with ISO date + weekday words;
+  emergency and "show this to your doctor" lines).
+- `plain_en.py`: plain-English rewording by phrase rules (leftmost-longest match, so a whole phrase always beats
+  a single-word rule) + glossary expansion in brackets. A rule is skipped if it would add a drug name or a
+  number the line does not hold. All 227 distinct advice lines in the 2,000 summaries reviewed by eye after the
+  rules (3 meaning errors found and fixed: 'fever > 3 days', 'mg/dl' split, 'yellow discolouration').
+- `selfcheck.py`: copy share, foreign-drug check, format check; `check_all.py` now reports them for all 2,000.
+- Scores: build-150 PRIMARY **0.9000** (structured 1.0, English text coverage 1.0, Hindi still a placeholder → 0);
+  holdout-50 PRIMARY 0.9000, English coverage 1.0, 0 penalties.
+- All 2,000: copy share EN mean 0.137, max 0.272 (limit 0.50, target ≤ 0.30); 0 foreign drug names; FK grade
+  mean 6.62, max 8.52; 0 format errors; 0 crashes; 0 alarms. Tests: 231 passed; ruff clean.
+- Next: Chunk 10 — Hindi plan.
+
 ## Chunk 08 — Structured care_plan (2026-12-16) — DONE (fix rounds used: 0 of 6)
 - `care_plan.py`: names `Generic (Brand)` (no amount in the name), dose strings for every shape (plain mg,
   ½ tablet of strength (amount), split insulin per meal, taper `40 mg, then 30 mg…`, puffs, drops, ointment = no

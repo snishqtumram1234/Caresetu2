@@ -17,3 +17,8 @@
 | 2026-12-16 | 06 | Vymada strength label `24/26 mg` not inferred | Not written in the line and not scored; we never add a number the line does not hold. |
 | 2026-12-16 | 08 | Daily maximum is kept out of `dose` and written in `how_to_take_plain` | evaluate.py treats any extra amount in dose as altered unless it matches the source max exactly; outside dose there is no risk. |
 | 2026-12-16 | 08 | Structured warning_signs / diet / activity lists keep the source line wording | Faithfulness beats fluency; plain rewording goes into plain_text_en / Hindi (Chunks 09-10) where the copy-share limit applies. |
+| 2026-12-16 | 09 | Plain-English rewording = phrase rules applied leftmost-longest, plus glossary meanings in brackets | Deterministic, auditable; the longest phrase wins so a word rule can never change the meaning of a longer phrase ('fever > 3 days' is a duration). |
+| 2026-12-16 | 09 | A rewrite rule or glossary meaning is dropped if it adds a drug name or a number not in the source line | CLAUDE.md §2: every printed number must exist in its source line; no invented drug in the text. |
+| 2026-12-16 | 09 | Glossary abbreviations with two meanings (DM, IP, GA, ER, LA, MS…) or a drug in their meaning (NSAIDs, Rif) are never auto-expanded | Context decides the meaning; a wrong expansion would change the instruction. |
+| 2026-12-16 | 09 | Weekday + long date written next to the ISO follow-up date | Same date in words (a documented conversion, as in the gold plans); helps patients. |
+| 2026-12-16 | 09 | ruff E501 ignored only for the phrase-table files plain_en.py / phrases_hi.py | One regex alternative per source wording; wrapping makes the tables harder to audit. No test or check weakened. |

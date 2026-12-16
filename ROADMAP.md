@@ -152,7 +152,7 @@ taper, slot_doses (or remaining mismatches listed with reason); holdout numbers 
 
 ## Phase C — Plain language, Hindi, score
 
-### [ ] Chunk 09 — English plain-language plan + readability
+### [x] Chunk 09 — English plain-language plan + readability
 **Goal:** `plain_text_en` that is simple, complete, faithful and passes the text checks.
 **Steps:**
 1. `writer_en.py`: template modelled on the gold English plans (study ≥10): title, medicines
