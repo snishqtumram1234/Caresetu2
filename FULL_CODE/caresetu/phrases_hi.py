@@ -446,6 +446,10 @@ _ADVICE = {
     "You may bathe after 48 hours; gently dry the wound by patting with a clean cloth": "48 घंटे बाद नहा सकते हैं; घाव को साफ़ कपड़े से हल्के-हल्के थपथपाकर सुखाएँ",
 }
 ADVICE_HI = {key(k): v for k, v in _ADVICE.items()}
+# Hindi a named reviewer typed in the app for a sentence that was kept in English (key(sentence) -> Hindi).
+# Filled only by the app from outputs/hindi_memory.json; empty in the command-line run, so the submission
+# never depends on it.
+LEARNED: dict[str, str] = {}
 
 # ----------------------------------------------------------------------------------------------- diagnosis
 SIDE = {"right": "दाएँ", "left": "बाएँ"}

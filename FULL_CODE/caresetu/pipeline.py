@@ -33,7 +33,7 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     plan.doa, plan.dod, plan.department = hf["doa"], hf["dod"], hf["department"]
     plan.diagnosis = [ln.text.strip(" -•*") for ln in sec.get("diagnosis")]
     alarms = []
-    if "medications" not in sec.headings:
+    if "medications" not in sec.headings and "medications" not in filled:  # else the model flag says it
         alarms.append({"type": "no_medication_section", "detail": "no discharge-medications heading found"})
     if filled:
         found = ", ".join(f"{k.replace('_', ' ')} ({n} lines)" for k, n in filled.items())
@@ -146,11 +146,12 @@ def process(summary_id: str, text: str) -> Result:
                     plan.flags.append(f)
         text_en = write_en(plan)
         text_hi, untranslated = build_hi(plan)
-        for sentence in untranslated:
+        if untranslated:  # one review item for all of them; the reviewer can type the Hindi in the app
             plan.flags.append(
                 Flag(
                     "hindi_fallback",
-                    f"Hindi text keeps this line in English (no phrase-bank entry): {sentence}",
+                    f"The Hindi sheet keeps {len(untranslated)} line(s) in English (no Hindi known yet): "
+                    + " | ".join(untranslated),
                 )
             )
         line = build_line(plan, text_en, text_hi, fk_grade(text_en))

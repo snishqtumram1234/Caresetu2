@@ -189,7 +189,7 @@ def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[
 
 def advice_hi(line: str, missing: list) -> str:
     plain = plain_en.simplify(line, extra=False)
-    hi = P.ADVICE_HI.get(P.key(plain))
+    hi = P.ADVICE_HI.get(P.key(plain)) or P.LEARNED.get(P.key(plain))
     if hi:
         return hi + "।"
     missing.append(plain)
@@ -201,6 +201,8 @@ def diagnosis_hi(d: str, missing: list) -> str:
     for start, end, _w, iso in sorted(dates.find_dates(d), reverse=True):
         d = d[:start] + iso + d[end:]
     out = plain_en.apply_rules(d, P.DIAG_COMPILED)
+    if out == d and P.LEARNED.get(P.key(d)):
+        return P.LEARNED[P.key(d)].rstrip("।.") + "।"
     if out == d:
         missing.append(d)
         return f"{P.FALLBACK}: {d}."

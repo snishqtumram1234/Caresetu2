@@ -271,6 +271,22 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.7 (2026-12-17): fixes from a hand-written test summary in a new format
+
+- Lines under "Advice" before any sub-heading, and sub-headings like "Diet:" with no indent, were silently
+  dropped. They are now kept (0 of the 2,000 pack summaries have such lines, so the scored output is unchanged).
+- A stop's reason after a dash or colon ("STOP Tab. Brufen 400 mg - painkiller ...") is kept.
+- "<OPD> on <date> for <purpose>" puts the clinic and the purpose in the right fields.
+- All Hindi lines kept in English make one review item, not one each. In the review screen the reviewer can
+  type the Hindi once: it is saved with their name in `outputs/hindi_memory.json` (Hindi script only, and every
+  number must match the English) and used for later summaries with the same sentence. The command-line run
+  never reads it.
+- "No medication heading" is no longer a second alarm when the line model found the medicines (its flag says so).
+- An offline machine-translation model (Argos en-hi) was tried and rejected: it turned "Weigh yourself every
+  morning" into "welcome yourself every morning". It is not installed.
+- Checks: 581 tests pass; dev 1.0000; 300 test lines identical; check_all 0 crashes, 0 alarms
+  (`audit/logs/hindi_memory_final_checks.txt`).
+
 ## v2.6 (2026-12-17): ML line model (phases A-B) and hackathon gaps (phase C)
 
 - Line model (numpy logistic regression, `caresetu/linemodel.py`, 257 KB file, no person-name words): finds medicine / stop /

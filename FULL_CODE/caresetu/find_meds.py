@@ -299,6 +299,10 @@ def build_stop(ml: MedLine) -> StopItem:
     rm = re.search(r"\((.*)\)\s*$", body)
     if rm:
         reason = rm.group(1).strip()
+    elif m:  # 'STOP Tab. X 400 mg - reason' / 'STOP Tab. X 400 mg: reason'
+        rd = re.match(r"\s*(?:-|:|–)\s*(.+?)\s*$", body[m.end() :])
+        if rd and re.search(r"[a-z]{3}", rd.group(1)):
+            reason = rd.group(1)
     return StopItem(
         generic=ml.generic or "",
         name_as_written=nw,

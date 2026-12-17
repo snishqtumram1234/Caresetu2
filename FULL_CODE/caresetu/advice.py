@@ -31,7 +31,8 @@ def advice_lists(sections: Sections) -> dict[str, list[str]]:
         "diet": clean(sections.advice.get("diet", [])),
         "activity": clean(sections.advice.get("activity", [])),
         "wound_care": clean(sections.advice.get("wound", [])),
-        "other_advice": clean(sections.advice.get("other", [])),
+        # lines under the advice heading before any sub-heading are general advice too (never dropped)
+        "other_advice": clean(sections.parts.get("advice", []) + sections.advice.get("other", [])),
     }
 
 
@@ -73,6 +74,8 @@ def parse_follow_up(text: str) -> list[FollowUp]:
         m5 = re.match(r"^(.*\S)\s+with\s+(.+)$", purpose)
         if m5 and not re.search(r"\breview$", m5.group(1), re.I) and not tests:  # "Review with HPE report"
             purpose, tests = m5.group(1).strip(), _tests(m5.group(2))
+    elif re.match(r"for\s+\S", after, re.I):  # '<OPD> on <date> for <purpose>'
+        with_whom, purpose = before.strip(), re.sub(r"^for\s+", "", after, flags=re.I).strip()
     else:
         m2 = re.search(r"\s+in\s+(.+)$", before)  # '<purpose> in <OPD> on <date>'
         if m2:

@@ -71,7 +71,7 @@ ADVICE_SUBHEADINGS: dict[str, list[str]] = {
 _NAME_TO_KEY = {n: k for k, names in HEADINGS.items() for n in names}
 _SUB_TO_KEY = {n: k for k, names in ADVICE_SUBHEADINGS.items() for n in names}
 _HEAD_RE = re.compile(r"^([A-Za-z][A-Za-z /&().'-]{0,60}?)\s*(?::|\s-)(?:\s+(.*))?$")
-_SUB_RE = re.compile(r"^ {1,6}([A-Za-z][A-Za-z ]{1,30}?)\s*:\s*(.*)$")
+_SUB_RE = re.compile(r"^ {0,6}([A-Za-z][A-Za-z ]{1,30}?)\s*:\s*(.*)$")
 _FOOTER_RE = re.compile(r"^(in case of emergency|for any emergency|dr\.? .*\((resident|consultant)\))", re.I)
 _WARN_TAIL_RE = re.compile(
     r"^(report|go|come)\b.*:\s*$", re.I

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import sys
 from datetime import datetime
 from functools import lru_cache
@@ -25,7 +26,8 @@ from fastapi.templating import Jinja2Templates
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # FULL_CODE on the path when started from anywhere
 
-from caresetu import config  # noqa: E402
+from caresetu import config, writer_hi  # noqa: E402
+from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
 from . import views  # noqa: E402
@@ -42,6 +44,9 @@ APPROVED: dict[
 APPROVAL_INFO: dict[str, dict] = {}  # id -> {"reviewer", "time", "text_sha256"}
 APPROVALS_PATH = config.OUTPUTS_DIR / "approvals.json"
 APPROVAL_LOG = config.OUTPUTS_DIR / "approvals_log.jsonl"
+HINDI_MEMORY_PATH = (
+    config.OUTPUTS_DIR / "hindi_memory.json"
+)  # key(sentence) -> {"en", "hi", "reviewer", "time"}
 
 
 def _sha(text: str) -> str:
@@ -77,6 +82,32 @@ def load_approvals() -> None:
             continue
         APPROVED[sid] = set(rec.get("keys", []))
         APPROVAL_INFO[sid] = {k: rec[k] for k in ("reviewer", "time", "text_sha256") if k in rec}
+
+
+def load_hindi_memory() -> None:
+    """Hindi typed by reviewers earlier; used by the Hindi writer in this app only."""
+    if HINDI_MEMORY_PATH.exists():
+        for k, rec in json.loads(HINDI_MEMORY_PATH.read_text(encoding="utf-8")).items():
+            P.LEARNED[k] = rec["hi"]
+
+
+_NUM_RE = re.compile(r"\d+(?:[.,/]\d+)*")
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def hindi_problem(en: str, hi: str) -> str | None:
+    """Why typed Hindi cannot be kept (None if it can): it must be Hindi script and keep every number."""
+    letters = [c for c in hi if c.isalpha()]
+    deva = sum("\u0900" <= c <= "\u097f" for c in letters)
+    if not letters or deva < len(letters) / 2:
+        return "script"
+    if sorted(_NUM_RE.findall(en)) != sorted(_NUM_RE.findall(hi.translate(_DEVANAGARI_DIGITS))):
+        return "numbers"
+    return None
+
+
+def untranslated(sid: str) -> list[str]:
+    return writer_hi.fallbacks(_result(sid).plan)
 
 
 @lru_cache(maxsize=1)
@@ -180,6 +211,7 @@ def review(request: Request, sid: str, error: str = ""):
             "info": APPROVAL_INFO.get(sid, {}),
             "error": error,
             "edited_from": EDITED_FROM.get(sid),
+            "untranslated": untranslated(sid),
             "text": _text(sid),
             "source": views.highlighted_source(res),
         },
@@ -209,6 +241,43 @@ async def approve(request: Request, sid: str):
             "text_sha256": APPROVAL_INFO[sid]["text_sha256"],
         }
     )
+    return RedirectResponse(f"/review/{sid}", status_code=303)
+
+
+@app.post("/review/{sid}/hindi")
+async def teach_hindi(request: Request, sid: str):
+    """The reviewer types the Hindi for lines the Hindi sheet kept in English. Kept (with their name) in
+    outputs/hindi_memory.json and used for every later summary with the same sentence. Numbers must match."""
+    form = await request.form()
+    reviewer = str(form.get("reviewer", "")).strip()
+    if not reviewer:
+        return RedirectResponse(f"/review/{sid}?error=hindi-name", status_code=303)
+    known = set(untranslated(sid))
+    memory = json.loads(HINDI_MEMORY_PATH.read_text(encoding="utf-8")) if HINDI_MEMORY_PATH.exists() else {}
+    problems, saved = [], 0
+    for name in form.keys():
+        if not name.startswith("en_"):
+            continue
+        en, hi = str(form.get(name, "")).strip(), str(form.get("hi_" + name[3:], "")).strip()
+        if not hi or en not in known:
+            continue
+        why = hindi_problem(en, hi)
+        if why:
+            problems.append(why)
+            continue
+        rec = {"en": en, "hi": hi.rstrip("।. "), "reviewer": reviewer, "time": _now()}
+        memory[P.key(en)] = rec
+        P.LEARNED[P.key(en)] = rec["hi"]
+        _log({"action": "hindi", "summary_id": sid, **rec})
+        saved += 1
+    if saved:
+        HINDI_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+        HINDI_MEMORY_PATH.write_text(json.dumps(memory, ensure_ascii=False, indent=1), encoding="utf-8")
+        _result_cached.cache_clear()
+        APPROVED.pop(sid, None)  # the Hindi sheet changed: approve it again
+        save_approvals()
+    if problems:
+        return RedirectResponse(f"/review/{sid}?error=hindi-{problems[0]}", status_code=303)
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
@@ -246,3 +315,4 @@ def week(request: Request, sid: str, lang: str = "hi"):
 
 
 load_approvals()  # approvals saved by an earlier run of the app
+load_hindi_memory()  # Hindi typed by reviewers in an earlier run

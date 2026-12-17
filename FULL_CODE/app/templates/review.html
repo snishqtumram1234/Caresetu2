@@ -28,6 +28,20 @@
     {% endif %}
   </form>
 </section>
+{% if untranslated %}<section class="card pendingbox"><h2>Hindi not known yet ({{ untranslated|length }})</h2>
+  <form method="post" action="/review/{{ sid }}/hindi">
+    <p class="muted">The Hindi sheet keeps these lines in English. Type the Hindi once: it is saved with your name and used for every later summary with the same sentence. Keep every number exactly as in the English.</p>
+    {% if error == 'hindi-numbers' %}<p class="warnbox">Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
+    {% if error == 'hindi-script' %}<p class="warnbox">Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
+    {% if error == 'hindi-name' %}<p class="warnbox">Type the reviewer's name to save the Hindi.</p>{% endif %}
+    {% for en in untranslated %}
+      <label class="check hindi-row"><input type="hidden" name="en_{{ loop.index0 }}" value="{{ en }}">{{ en }}<br>
+        <input type="text" name="hi_{{ loop.index0 }}" lang="hi" style="width:100%" placeholder="हिंदी में लिखें"></label>
+    {% endfor %}
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required></label>
+    <button type="submit">Save the Hindi</button>
+  </form>
+</section>{% endif %}
 <details class="card"><summary>Correct the source text and run again</summary>
   <form method="post" action="/review/{{ sid }}/edit">
     <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>

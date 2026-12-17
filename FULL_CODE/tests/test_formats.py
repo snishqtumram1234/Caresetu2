@@ -101,3 +101,43 @@ def test_unknown_table_header_raises_an_alarm_instead_of_guessing():
     text = TABLE.replace("How often", "Xyzzy    ")
     r = plan(text)
     assert any(a["type"] == "unknown_table_column" for a in r.accounting["alarms"])
+
+
+@pytest.mark.parametrize(
+    "line,reason",
+    [
+        (
+            "STOP Tab. Brufen 400 mg - painkiller makes heart failure worse",
+            "painkiller makes heart failure worse",
+        ),
+        (
+            "STOP Tab. Brufen 400 mg: painkiller makes heart failure worse",
+            "painkiller makes heart failure worse",
+        ),
+        (
+            "STOP Tab. Brufen 400 mg (painkiller makes heart failure worse)",
+            "painkiller makes heart failure worse",
+        ),
+    ],
+)
+def test_stop_reason_after_a_dash_or_colon(line, reason):
+    r = plan(
+        "DISCHARGE MEDICATIONS:\n1. Tab. Pan 40 OD x 5/7\n" + line + "\n\nFOLLOW UP:\n- OPD on 2026-04-10\n"
+    )
+    assert [(s.generic, s.reason) for s in r.plan.stops] == [("ibuprofen", reason)]
+
+
+def test_follow_up_with_for_purpose_after_the_date():
+    from caresetu.advice import parse_follow_up
+
+    f = parse_follow_up("- Chest OPD on 05.08.2026 for COPD review")[0]
+    assert (f.date, f.with_whom, f.purpose) == ("2026-08-05", "Chest OPD", "COPD review")
+
+
+def test_advice_lines_without_a_sub_heading_are_kept():
+    r = plan(
+        "DISCHARGE MEDICATIONS:\n1. Tab. Pan 40 OD x 5/7\n\nADVICE:\n- Weigh yourself every morning\n"
+        "Diet:\n- Low salt\n\nFOLLOW UP:\n- OPD on 2026-04-10\n"
+    )
+    assert r.plan.other_advice == ["Weigh yourself every morning"]
+    assert r.plan.diet == ["Low salt"]

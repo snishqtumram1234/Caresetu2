@@ -13,7 +13,7 @@ import sys
 
 import _bootstrap  # noqa: F401
 
-from caresetu import config, selfcheck
+from caresetu import config, selfcheck, writer_hi
 from caresetu.pipeline import process
 
 KEY_SECTIONS = ["medications", "advice", "warning_signs", "follow_up", "diagnosis", "course"]
@@ -49,7 +49,7 @@ def main() -> int:
             c["fk_grade"] = res.line["readability"]["score"]
             c["format_errors"] = selfcheck.format_errors(res.line)
             c["translation"] = selfcheck.translation_details(res.line)
-            c["hindi_fallbacks"] = sum(f.code == "hindi_fallback" for f in res.flags)
+            c["hindi_fallbacks"] = len(writer_hi.fallbacks(res.plan))
             text_rows.append(c)
         if sid in key:
             k = key[sid]
