@@ -5,6 +5,7 @@
 {% if not pin_needed %}<p class="card pendingbox">Demo mode: no reviewer list is set up, so reviewer names are not checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --name "Dr. ..."</code>; names and PINs are then required.</p>{% endif %}
 {% if error.startswith('reviewer-') %}<p class="warnbox">Not saved. {% if error == 'reviewer-unknown' %}This name is not on the reviewer list.{% elif error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: this name is locked for 5 minutes.{% endif %}</p>{% endif %}
 {% if edited_from %}<p class="card pendingbox">Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
+{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}">Readability score: <strong>{{ "%.1f"|format(reading.score) }}</strong> (Flesch-Kincaid grade) · readable by about <strong>Class {{ reading['class'] }}</strong> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}
 <p class="muted">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
 
 <section class="card {% if items %}warnbox{% else %}okbox{% endif %}">
@@ -95,7 +96,7 @@
     {% if line.care_plan.stop_medicines %}<h3>Stop</h3><ul>{% for s in line.care_plan.stop_medicines %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
     <h3>Follow-up</h3><ul>{% for f in line.care_plan.follow_ups %}<li>{{ f.date }} · {{ f.with_whom }} · {{ f.purpose }}</li>{% endfor %}</ul>
     <h3>Warning signs</h3><ul>{% for w in plan.warning_signs %}<li>{{ w }}</li>{% endfor %}</ul>
-    <details><summary>Patient text (English) · readability FK {{ line.readability.score }}</summary><pre class="plain">{{ line.plain_text_en }}</pre></details>
+    <details><summary>Patient text (English) · readability score {{ line.readability.score }}</summary><pre class="plain">{{ line.plain_text_en }}</pre></details>
     <details><summary>Patient text (Hindi)</summary><pre class="plain" lang="hi">{{ line.translation.text }}</pre></details>
   </section>
 </div>

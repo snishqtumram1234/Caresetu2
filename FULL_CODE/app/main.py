@@ -241,6 +241,7 @@ def review(request: Request, sid: str, error: str = ""):
             "res": res,
             "plan": res.plan,
             "line": res.line,
+            "reading": views.reading_level(res.line),
             "rows": rows,
             "items": views.review_items(res),
             "remarks": views.remarks(res),
@@ -450,6 +451,7 @@ def sheet(
     ctx = views.sheet_model(res, lang)
     approved = is_approved(sid)
     ctx.update({"sid": sid, "approved": approved, "info": APPROVAL_INFO.get(sid, {}), "part": part})
+    ctx["reading"] = views.reading_level(res.line)
     ctx["audio"] = _audio_state(sid, res, msg) if (approved and lang == "hi") else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
 

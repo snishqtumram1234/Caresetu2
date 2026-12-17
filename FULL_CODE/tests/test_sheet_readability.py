@@ -76,3 +76,14 @@ def test_sheet_model_keeps_every_number_and_adds_the_notes(lang):
 def test_hindi_notes_have_no_digits_or_latin_words():
     for key in ("packet", "ask_time"):
         assert not re.search(r"[0-9A-Za-z]", views.UI["hi"][key])
+
+
+def test_reading_level_reports_the_submission_score_as_is():
+    assert views.reading_level({"readability": {"metric": "flesch_kincaid_grade", "score": 6.4}}) == {
+        "score": 6.4,
+        "class": 6,
+        "ok": True,
+        "target": 8,
+    }
+    assert views.reading_level({"readability": {"score": 8.06}})["ok"] is False  # above target is shown
+    assert views.reading_level({"readability": {"score": None}}) is None

@@ -17,6 +17,7 @@
   <a class="btn" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
   {% if has_back %}<a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}&amp;part={{ 'all' if part == 'front' else 'front' }}">{{ ui.front_only if part != 'front' else ui.with_back }}</a>{% endif %}
 </div>
+<div class="no-print" lang="en">{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}">Readability score: <strong>{{ "%.1f"|format(reading.score) }}</strong> (Flesch-Kincaid grade) · readable by about <strong>Class {{ reading['class'] }}</strong> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}</div>
 <p id="novoice" class="warnbox no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this computer, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
 {% if audio %}
 <section class="card audiobox no-print" lang="en">

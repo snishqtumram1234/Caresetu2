@@ -271,6 +271,23 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.20 (2026-12-17): readability score on screen; softer Hindi font
+
+- **Readability score on screen.** The brief asks for "a readability score" (PACK_README, the task list). It
+  was already in every submission line (Flesch-Kincaid grade; test mean 6.66, max 8.06), but in the app it was
+  only inside a closed box as "readability FK". Now a bar on the review page and above the fridge sheet says
+  "Readability score: 6.6 (Flesch-Kincaid grade) · readable by about Class 7 · target: Class 8 or below ✔ ·
+  measured on the English plan". Red with "above target" when over 8 (5 of 300 test plans). Never printed on
+  the patient's sheet (tested).
+- **Hindi font.** The app named no Hindi font, so Windows used Nirmala UI; the "how often" column was also in
+  italic, and Devanagari has no italic (the browser slants it). The user compared fonts side by side and chose
+  Noto Sans Devanagari, medium. Bundled: `app/static/fonts/NotoSansDevanagari.woff2` (120,056 bytes,
+  Devanagari letters only, from Google Fonts) + its OFL licence. English drug names stay in Segoe UI. No
+  italics.
+- Proof: heaviest sheet H2S-09980YDH printed with Edge headless: Hindi front 1 page, with back 2; the font is
+  embedded in the PDF. English sheet unchanged (1 / 2 pages). Tests: readability bar (review + sheet, not in
+  the printed part), reading_level, font served offline with no Google link, no italic.
+
 ## v2.19 (2026-12-17): fridge sheet easier to read (display only)
 
 For any reader: a caretaker, a 70-year-old, an 8th-class student.

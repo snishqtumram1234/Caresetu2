@@ -270,6 +270,23 @@ def time_missing(m: Medicine) -> bool:
     return not _TIME_OF_DAY_RE.search(" ".join([m.source_line or "", *m.extra_as_written]))
 
 
+READING_TARGET = 8  # the plan should be readable by an 8th-class student
+
+
+def reading_level(line: dict) -> dict | None:
+    """The submission's readability score, for display: Flesch-Kincaid grade of the English plan (school
+    grade, about the same as the Indian class). None when the score could not be computed."""
+    score = (line or {}).get("readability", {}).get("score")
+    if score is None:
+        return None
+    return {
+        "score": score,
+        "class": max(1, round(score)),
+        "ok": score <= READING_TARGET,
+        "target": READING_TARGET,
+    }
+
+
 def readable_date(iso: str | None, lang: str) -> str:
     """'2026-02-13' -> '13 फ़रवरी 2026' / '13 February 2026'; anything else is shown as written."""
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")

@@ -11,8 +11,10 @@
   --amberbg: #fff4dc;
   --greenbg: #e8f5ee;
 }
+/* Hindi letters: Noto Sans Devanagari (SIL Open Font Licence, fonts/OFL-NotoSansDevanagari.txt), bundled so the sheet looks the same offline and in print. Latin letters (drug names) stay in Segoe UI. */
+@font-face { font-family: "CS Devanagari"; src: url("/static/fonts/NotoSansDevanagari.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.5 "Segoe UI", "Noto Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+body { margin: 0; font: 16px/1.5 "CS Devanagari", "Segoe UI", "Noto Sans", "Noto Sans Devanagari", system-ui, sans-serif;
        color: var(--ink); background: var(--bg); }
 main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
 h1 { font-size: 1.6rem; margin: 8px 0; }
@@ -70,7 +72,7 @@ th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: lef
 .sheetmeds td, .sheetmeds th { border: 1px solid var(--line); }
 .sheetmeds .slot { text-align: center; font-size: 1.2rem; font-weight: 700; min-width: 3.2em; }
 .sheetmeds .name { font-weight: 700; }
-.whenwords { text-align: center; font-style: italic; }
+.whenwords { text-align: center; }  /* no italic: Hindi has none; a slanted Devanagari is hard to read */
 .stopbox { border: 2px dashed var(--red); border-radius: 8px; padding: 6px 14px; margin: 12px 0; }
 .stopbox h2 { color: var(--red); }
 .visits li { margin: 4px 0; }
@@ -171,3 +173,9 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 .asktime { font-size: .85em; color: #555; font-style: normal; }
 .slotico { width: 28px; height: 21px; display: block; margin: 0 auto 1px; }
 @media print { .slotico, .dotnum { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.readlevel { padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
+.readlevel.ok { background: #e3f4ea; border: 1px solid #1b7f4b; }
+.readlevel.high { background: #fdecea; border: 1px solid #b00020; }
+/* Hindi sheet and week page: medium thickness, so the letters are not thin and sharp (user's pick, 2026-12-17) */
+.sheet:lang(hi) { font-weight: 500; }
+.sheet:lang(hi) .sheetmeds .name, .sheet:lang(hi) h1, .sheet:lang(hi) h2 { font-weight: 700; }

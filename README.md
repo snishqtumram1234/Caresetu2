@@ -317,6 +317,8 @@ More: `FULL_CODE/docs/ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `D
 - **Optional translator:** ctranslate2 and sentencepiece, plus torch, transformers and huggingface_hub for the
   one-time conversion.
 - **Translator model:** Meta NLLB-200 distilled 1.3B (CC-BY-NC 4.0).
+- **Hindi font:** Noto Sans Devanagari (SIL Open Font Licence 1.1), bundled in `FULL_CODE/app/static/fonts/` with
+  its licence, so the sheet looks the same offline and in print.
 - **Hindi audio (optional):** ElevenLabs text-to-speech API (voice George, eleven_multilingual_v2); offline
   Piper (`piper-tts`) with the rhasspy "hi_IN-pratham-medium" voice (CC-BY-NC-SA 4.0).
 - **Glossary and drug reference:** from the official pack only; no outside clinical data.

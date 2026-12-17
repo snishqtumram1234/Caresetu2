@@ -134,3 +134,27 @@ def test_front_only_print_leaves_out_the_back(client):
     approve(client, sid)
     s = client.get(f"/sheet/{sid}?lang=en&part=front").text
     assert '<div class="back">' not in s and "Metformin" in s
+
+
+def test_readability_score_is_shown_on_the_review_page_and_the_sheet(client):
+    sid = paste(client, ADVICE_TEXT)
+    review = client.get(f"/review/{sid}").text
+    assert (
+        "Readability score:" in review and "Flesch-Kincaid grade" in review and "Class 8 or below" in review
+    )
+    approve(client, sid)
+    for lang in ("hi", "en"):
+        sheet = client.get(f"/sheet/{sid}?lang={lang}").text
+        assert "Readability score:" in sheet
+        front = sheet.split('<article class="sheet"')[1]
+        assert "Readability score:" not in front  # staff information: never printed on the patient's sheet
+
+
+def test_hindi_font_is_bundled_and_served_offline(client):
+    font = client.get("/static/fonts/NotoSansDevanagari.woff2")
+    assert font.status_code == 200 and font.content[:4] == b"wOF2"
+    css = client.get("/static/style.css").text
+    assert "/static/fonts/NotoSansDevanagari.woff2" in css and "fonts.googleapis" not in css
+    assert (
+        "font-style: italic" not in css.split(".whenwords", 1)[1].split("}", 1)[0]
+    )  # Hindi is never slanted
