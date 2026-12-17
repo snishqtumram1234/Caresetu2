@@ -49,7 +49,8 @@ command are in STATUS.md (v2.22).
 ## Honest gaps
 
 - **No real patient, family member or Hindi speaker has tested the sheet or the audio.** The Hindi checking
-  sheet (next step) is how we close this; until then every claim above is about the text, not about people.
+  sheet (`python FULL_CODE/scripts/hindi_check_sheet.py`: 72 lines, 61% of what families see) is ready and
+  is how we close this; until it comes back filled in, every claim above is about the text, not about people.
 - **No reading-level formula for Hindi.** Flesch-Kincaid is an English formula; we score the English plan and
   report Hindi words per sentence only as a rough sign. The Hindi copies the reference plans' style.
 - **35 of 2,000 English plans are above Class 8** (at most 8.44). The review page shows them in red; we do not

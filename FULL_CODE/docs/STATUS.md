@@ -271,6 +271,19 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.24 (2026-12-17): Hindi checking sheet for a Hindi reader
+
+- New `scripts/hindi_check_sheet.py` writes `outputs/hindi_check/hindi_check_sheet.html` (A4 landscape, 7
+  pages, bundled Hindi font) and `hindi_check.csv` (UTF-8 with BOM, opens in Excel). Part A: the 32 fixed
+  words of every fridge sheet (headings, packet line, 'ask your doctor', time-of-day labels, advice box titles)
+  and the audio's first and last sentence. Part B: the 40 Hindi lines shown most often, numbers and medicine
+  names as blanks, each as a real example with its English and the number of sheets showing it. Over 2,000
+  sheets: 49,630 changing lines (English and Hindi paired, 0 misaligned), 1,803 different; the 40 cover
+  30,083 (60.6%). Each row: right / wrong / hard to understand, and a correction box.
+- The audio's first and last sentence moved to `speech_hi.INTRO` / `OUTRO` (same words; tested).
+- Not done: nobody has filled it in. Corrections will go into the phrase bank by hand, with the checker's name
+  here. Tests: `test_hindi_check_sheet.py` (5).
+
 ## v2.23 (2026-12-17): technical fixes: advice under the medicines heading; dose number with no unit
 
 - An advice line under the medicines heading ('Drink plenty of water', 'Avoid alcohol and smoking') used to raise

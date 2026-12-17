@@ -299,7 +299,8 @@ These are honest limits of a hackathon tool built on synthetic data:
   sentences, the offline translator can still pass a line that is subtly wrong; that is why every machine
   line is shown to the reviewer.
 - **Hindi review.** The Hindi has been checked by automatic tests and the official translation checks, not
-  by a native-speaking clinician.
+  by a native-speaking clinician. A printable checking sheet for a Hindi reader is ready
+  (`python FULL_CODE/scripts/hindi_check_sheet.py`); it has not been filled in yet.
 - **Approval is a demo safeguard, not hospital sign-in.** A reviewer list with hashed PINs decides who may
   approve. But there are no accounts or sessions, the PIN is sent with each form over plain HTTP on this
   computer, and anyone who can change the files in `outputs/` can change the list or the log. A hospital

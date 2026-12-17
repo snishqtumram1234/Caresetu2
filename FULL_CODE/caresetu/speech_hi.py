@@ -197,11 +197,18 @@ def spoken_numbers(text: str) -> list[float]:
     return out
 
 
+# the audio's own first and last sentence (also on the Hindi checking sheet, scripts/hindi_check_sheet.py)
+INTRO = "यह आपकी दवाइयों और देखभाल की योजना है। डॉक्टर या नर्स ने इसे जाँचकर मंज़ूरी दी है।"
+INTRO_EN = "This is your medicines and care plan. A doctor or nurse has checked and approved it."
+OUTRO = "अगर कुछ भी समझ न आए, तो कोई भी दवा बदलने से पहले अपने डॉक्टर या नर्स से पूछें।"
+OUTRO_EN = "If anything is unclear, ask your doctor or nurse before changing any medicine."
+
+
 def sheet_lines(ctx: dict) -> list[str]:
     """The approved Hindi sheet (views.sheet_model(res, 'hi')) as lines to speak, in the sheet's order.
     Name, age, discharge date, hospital and ids are left out on purpose."""
     ui = ctx["ui"]
-    lines = ["यह आपकी दवाइयों और देखभाल की योजना है। डॉक्टर या नर्स ने इसे जाँचकर मंज़ूरी दी है।"]
+    lines = [INTRO]
     if ctx["warnings"]:
         lines.append(ui["warning"] + "।")
         lines += ctx["warnings"]
@@ -248,7 +255,7 @@ def sheet_lines(ctx: dict) -> list[str]:
     for title, items in ctx["advice"]:
         lines.append(title + "।")
         lines += items
-    lines.append("अगर कुछ भी समझ न आए, तो कोई भी दवा बदलने से पहले अपने डॉक्टर या नर्स से पूछें।")
+    lines.append(OUTRO)
     return lines
 
 

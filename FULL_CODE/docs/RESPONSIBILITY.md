@@ -75,6 +75,10 @@ that do not look like the pack.
 - Rules are fitted to this pack's five summary styles; a new format needs new rules.
 - Hindi is a phrase bank for every pack sentence; new sentences use an offline translator behind automatic
   checks, and every machine line is shown to the reviewer. No native-speaking clinician has checked the Hindi.
+  `python FULL_CODE/scripts/hindi_check_sheet.py` prints a checking sheet for a Hindi reader: the 32 words on
+  every sheet and the audio's own sentences, plus the 40 Hindi lines families see most (61% of all changing
+  lines on the 2,000 sheets), each with its English and right / wrong / hard to understand boxes. Not filled
+  in yet.
 - Readability is a Flesch-Kincaid estimate of the English text, not a test with patients.
 - The reviewer PIN is a demo safeguard: no accounts or sessions, plain HTTP on this computer, and the list and
   the log are ordinary files. A real deployment needs the hospital's own sign-in, HTTPS and a tamper-proof
