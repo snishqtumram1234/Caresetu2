@@ -208,6 +208,8 @@ def sheet_lines(ctx: dict) -> list[str]:
     rows = ctx["rows"]
     if rows:
         lines.append(f"{ui['medicines']}। कुल {len(rows)} दवाइयाँ।")
+        if ui.get("packet"):
+            lines.append(ui["packet"])
         labels = ctx["slot_header"]
         for i, r in enumerate(rows, 1):
             parts = [f"{ui['medicine']} {i}: {r.name}"]
@@ -224,6 +226,8 @@ def sheet_lines(ctx: dict) -> list[str]:
                 )
             if r.when:
                 parts.append(r.when)
+            if getattr(r, "time_missing", False) and ui.get("ask_time"):
+                parts.append(ui["ask_time"].strip("()"))
             if r.food:
                 parts.append(r.food)
             if r.how_long:

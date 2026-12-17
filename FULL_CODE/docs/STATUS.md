@@ -271,6 +271,29 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.19 (2026-12-17): fridge sheet easier to read (display only)
+
+For any reader: a caretaker, a 70-year-old, an 8th-class student.
+- **Time not written.** A regular medicine (once to four times a day) whose line names no time of day now
+  shows "(time not written: ask your doctor when)" / "(समय नहीं लिखा: कब लें, डॉक्टर से पूछें)". Nothing is
+  guessed. Pack: 2,474 of 8,921 medicine rows, on 1,067 of 2,000 sheets.
+- **Readable dates.** Visit and discharge dates on the sheet read "20 फ़रवरी 2026 (शुक्रवार)" instead of
+  "2026-02-20 (शुक्रवार, 20 फ़रवरी 2026)". If the two forms ever disagree, the line is shown as written
+  (tested). The care-plan text files (the scored output) are unchanged.
+- **Numbered dots,** 12 colours: each medicine's dot carries its row number, on the sheet and the week page.
+- **Packet line:** "match the English name on the strip or box with the name below". Drug names stay in
+  English.
+- **Sun and moon pictures** over the morning / afternoon / evening / night columns.
+- The Hindi audio says the packet line and the "ask your doctor" note too.
+- Proof:
+  - Every sheet (2,000 summaries x Hindi and English = 4,000), rendered before (commit c5487a8) and after.
+    Drug names, numbers (76,334) and dates (10,048, ISO and written alike) are identical on all 4,000.
+  - Speech: 2,000 plans, 0 refused, 60,724 numbers checked.
+  - Heaviest sheet (H2S-09980YDH, 11 medicines), printed with Edge headless: front = 1 page, with back = 2
+    (as before).
+- Tests: `test_sheet_readability.py` (12). One existing test now looks for the visit date as
+  "10 April 2026" instead of "2026-04-10"; it still requires the date on the front page.
+
 ## v2.18 (2026-12-17): Hindi audio for the family (ElevenLabs George; offline Piper)
 
 - Listening test (outputs/listening_test/, not in git): the same 3 made-up lines in 6 voices. The user chose

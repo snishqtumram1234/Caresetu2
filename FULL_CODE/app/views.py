@@ -23,7 +23,27 @@ COLOURS = [
     "#17becf",
     "#bcbd22",
     "#7f7f7f",
-]
+    "#000000",
+    "#00695c",
+]  # each dot also carries the medicine's row number, so two medicines never look the same
+
+# the source names a time of day for the dose (else the sheet says: ask your doctor when)
+_TIME_OF_DAY_RE = re.compile(
+    r"\b(morning|night|nocte|noon|afternoon|evening|bed\s*time|breakfast|lunch|dinner|supper|hs|h\.s\.?|mane"
+    r"|a\.?m\.?|p\.?m\.?|o'?clock)\b",
+    re.I,
+)
+# small pictures for the time columns (sun rising, sun high, sun setting, moon)
+SLOT_ICON = {
+    "Morning": "morning",
+    "सुबह": "morning",
+    "Afternoon": "noon",
+    "दोपहर": "noon",
+    "Evening": "evening",
+    "शाम": "evening",
+    "Night": "night",
+    "रात": "night",
+}
 
 SLOT_LABELS = {
     "en": {3: ["Morning", "Afternoon", "Night"], 4: ["Morning", "Afternoon", "Evening", "Night"]},
@@ -65,6 +85,8 @@ UI = {
         "week_unclear": "Follow the dose-reduction plan written in your discharge summary; ask your doctor.",
         "pending": "Test results not ready yet",
         "short_words": "Short words used on this sheet",
+        "ask_time": "(time not written: ask your doctor when)",
+        "packet": "Before taking a medicine, match the name printed on its strip or box with the name below.",
     },
     "hi": {
         "title": "मेरी दवाइयाँ - फ़्रिज पर लगाने वाली शीट",
@@ -98,6 +120,8 @@ UI = {
         "week_unclear": "खुराक घटाने का प्लान अपनी डिस्चार्ज समरी में देखें और अपने डॉक्टर से पूछें।",
         "pending": "जिन जाँचों की रिपोर्ट अभी नहीं आई",
         "short_words": "इस शीट पर लिखे छोटे शब्दों का मतलब",
+        "ask_time": "(समय नहीं लिखा: कब लें, डॉक्टर से पूछें)",
+        "packet": "दवा लेने से पहले उसके पत्ते या डिब्बे पर छपा अंग्रेज़ी नाम नीचे लिखे नाम से मिला लें।",
     },
 }
 
@@ -128,6 +152,8 @@ class MedRow:
     # course is over (no box: never adds days the source does not give) · 'unclear' taper not readable
     day_marks: list[str] = field(default_factory=lambda: [""] * WEEK_DAYS)
     unclear: bool = False
+    num: int = 0  # row number, printed inside the colour dot (same number on the sheet and the week page)
+    time_missing: bool = False  # how often is given, but no time of day: the sheet says "ask your doctor"
 
 
 WEEK_DAYS = 7
@@ -229,9 +255,44 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
                 flags=[f.message for f in m.flags],
                 day_marks=week_marks(m),
                 unclear=m.taper_unclear,
+                num=i + 1,
+                time_missing=time_missing(m),
             )
         )
     return rows
+
+
+def time_missing(m: Medicine) -> bool:
+    """A regular medicine (once to four times a day) whose source line names no time of day and no slots.
+    Nothing is guessed: the sheet only says the time was not written."""
+    if m.is_sos or m.frequency_code not in ("OD", "BD", "TDS", "QID") or _slots(m):
+        return False
+    return not _TIME_OF_DAY_RE.search(" ".join([m.source_line or "", *m.extra_as_written]))
+
+
+def readable_date(iso: str | None, lang: str) -> str:
+    """'2026-02-13' -> '13 फ़रवरी 2026' / '13 February 2026'; anything else is shown as written."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        return iso or ""
+    months = P.MONTHS if lang == "hi" else writer_en.MONTHS
+    return f"{int(m.group(3))} {months[int(m.group(2)) - 1]} {m.group(1)}"
+
+
+_ISO_VISIT_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2}) \(([^,()]+), (\d{1,2}) (\S+) (\d{4})\)")
+
+
+def readable_visit(line: str, lang: str) -> str:
+    """'2026-06-05 (शुक्रवार, 5 जून 2026): …' -> '5 जून 2026 (शुक्रवार): …' on the sheet: the date as people
+    write it, said once. Kept as it was if the two forms of the date ever disagree."""
+    m = _ISO_VISIT_RE.match(line)
+    if not m:
+        return line
+    y, mo, d, weekday, d2, month, y2 = m.groups()
+    months = P.MONTHS if lang == "hi" else writer_en.MONTHS
+    if month not in months or (int(y), int(mo), int(d)) != (int(y2), months.index(month) + 1, int(d2)):
+        return line
+    return f"{int(d2)} {month} {y2} ({weekday})" + line[m.end() :]
 
 
 def slot_header(rows: list[MedRow], lang: str) -> list[str]:
@@ -289,14 +350,15 @@ def _sheet_model(res: Result, lang: str) -> dict:
         "lang": lang,
         "patient": plan.patient_name or "",
         "age": plan.age or "",
-        "dod": plan.dod or "",
+        "dod": readable_date(plan.dod, lang),
         "hospital": writer_en.hospital_name(plan),
         "warnings": warnings,
         "phones": writer_en.emergency_phones(plan),
         "rows": rows,
         "slot_header": slot_header(rows, lang),
+        "slot_icons": [SLOT_ICON.get(s, "") for s in slot_header(rows, lang)],
         "stops": stops,
-        "visits": visits,
+        "visits": [readable_visit(v, lang) for v in visits],
         "continue_previous": cont,
         "advice": [(t, items) for t, items in advice if items],
         "pending": [

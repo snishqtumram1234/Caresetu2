@@ -70,7 +70,11 @@ Terminal 2 (repository root), for part 4.
 
 - **Sheet, Hindi.**
   - The red box first: danger signs, in Hindi.
-  - The medicine table: dose in digits, morning / afternoon / night ticks only where the summary gives them,
+  - Above the table: "match the English name on the strip or box with the name below". Drug names stay in
+    English, as on the packet; each row has a coloured dot with its number (the same on the week page).
+  - The medicine table: dose in digits, morning / afternoon / night ticks (with sun and moon pictures) only
+    where the summary gives them. Where it gives "twice a day" but no time, the sheet says "time not
+    written: ask your doctor when", instead of guessing a time,
     food timing, how long.
   - The STOP box: Propranolol, with the reason from the summary.
 - **Hindi audio** (box above the sheet): press play. George reads the sheet in Hindi, numbers as words,

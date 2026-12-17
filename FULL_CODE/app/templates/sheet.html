@@ -2,6 +2,13 @@
 {% block title %}{{ ui.title }}{% endblock %}
 {% block bodyclass %}sheetpage{% endblock %}
 {% block content %}
+{% macro slot_icon(kind) -%}
+{%- if kind == 'morning' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><path d="M6 20a10 10 0 0 1 20 0z" fill="#f59e0b"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M1 20h30" stroke="#b45309" stroke-width="2" stroke-linecap="round"/></svg>
+{%- elif kind == 'noon' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><circle cx="16" cy="12" r="6" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/><path d="M16 1v3M16 20v3M5 12h3M24 12h3M8 4l2 2M24 4l-2 2M8 20l2-2M24 20l-2-2" stroke="#ca8a04" stroke-width="2" stroke-linecap="round"/></svg>
+{%- elif kind == 'evening' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><path d="M6 20a10 10 0 0 1 20 0z" fill="#ea580c"/><path d="M1 20h30M16 4v5M13 7l3 3 3-3" stroke="#9a3412" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+{%- elif kind == 'night' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><path d="M20 3a9 9 0 1 0 8 13A8 8 0 0 1 20 3z" fill="#1e3a8a"/><circle cx="7" cy="6" r="1.3" fill="#1e3a8a"/><circle cx="11" cy="2.5" r="1" fill="#1e3a8a"/></svg>
+{%- endif -%}
+{%- endmacro %}
 {% if not approved %}{% include "locked.html" %}{% else %}
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
@@ -55,20 +62,21 @@
 
   <section>
     <h2>{{ ui.medicines }}</h2>
+    <p class="packet">{{ ui.packet }}</p>
     <table class="sheetmeds">
       <thead><tr><th></th><th>{{ ui.medicine }}</th><th>{{ ui.how_much }}</th>
-        {% for s in slot_header %}<th class="slot">{{ s }}</th>{% endfor %}
+        {% for s in slot_header %}<th class="slot">{{ slot_icon(slot_icons[loop.index0]) }}<div>{{ s }}</div></th>{% endfor %}
         <th>{{ ui.food }}</th><th>{{ ui.how_long }}</th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr>
-          <td><span class="dot big" style="background:{{ r.colour }}"></span></td>
+          <td><span class="dot big" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
           <td class="name">{{ r.name }}{% for n in r.notes %}<div class="mednote">{{ n }}</div>{% endfor %}</td>
           <td>{{ r.dose }}</td>
           {% if r.slots %}
             {% for i in range(slot_header|length) %}<td class="slot">{{ r.slots[i] if i < r.slots|length else '' }}</td>{% endfor %}
           {% else %}
-            <td colspan="{{ slot_header|length }}" class="whenwords">{{ r.when }}</td>
+            <td colspan="{{ slot_header|length }}" class="whenwords">{{ r.when }}{% if r.time_missing %}<div class="asktime">{{ ui.ask_time }}</div>{% endif %}</td>
           {% endif %}
           <td>{{ r.food }}</td><td>{{ r.how_long }}</td>
         </tr>

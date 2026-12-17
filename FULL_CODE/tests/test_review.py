@@ -124,7 +124,7 @@ def test_front_page_has_the_safety_parts_and_the_back_has_the_advice(client):
     approve(client, sid)
     s = client.get(f"/sheet/{sid}?lang=en").text
     front, back = s.split('<div class="back">')
-    for part in ("Metformin", "Sugar below 70", "2026-04-10"):
+    for part in ("Metformin", "Sugar below 70", "10 April 2026"):  # the visit date, as people write it
         assert part in front
     assert "Walk 30 minutes" in back and "Walk 30 minutes" not in front
 

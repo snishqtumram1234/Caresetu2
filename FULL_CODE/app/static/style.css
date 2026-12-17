@@ -164,3 +164,10 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 .okmsg { background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 6px; padding: 8px 10px; }
 .audiobox audio { width: 100%; max-width: 520px; }
 .audiobox pre.speech { white-space: pre-wrap; font-family: inherit; max-height: 260px; overflow: auto; }
+.dot { text-align: center; }
+.dotnum { color: #fff; font-weight: 700; font-size: 10px; line-height: 14px; display: block; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.dot.big .dotnum { font-size: 15px; line-height: 26px; }
+.packet { margin: 2px 0 6px; font-size: .95em; }
+.asktime { font-size: .85em; color: #555; font-style: normal; }
+.slotico { width: 28px; height: 21px; display: block; margin: 0 auto 1px; }
+@media print { .slotico, .dotnum { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
