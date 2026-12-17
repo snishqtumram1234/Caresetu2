@@ -234,11 +234,11 @@ Measured, not assumed (logs in `FULL_CODE/docs/STATUS.md`):
   - Dose, frequency and duration identical to the original plan for 99.9% of medicines.
   - 0 invented medicines and 0 silent errors (a wrong plan with no flag).
 - **Six hand-written summaries in formats unlike the pack** (`FULL_CODE/tests/fixtures/stress/`,
-  `scripts/ml_stress.py`):
-  - 4 read fully correctly (still locked until a reviewer approves them, like every plan);
-  - 2 with a missing or wrong value: several medicines in one sentence, and a terse follow-up line whose date was
-    missed. Both were flagged and locked;
-  - 0 silently wrong.
+  `scripts/ml_stress.py`, and `tests/test_stress_formats.py` runs all six on every test run):
+  - all 6 are read fully correctly: every medicine, dose, frequency, duration, stop and follow-up date;
+  - every one is still locked until a reviewer approves it, like every plan;
+  - the last two to be fixed (v2.14) were several medicines in one sentence, and a terse
+    'F/u Obs OPD 12.06.2026' line whose date was missed.
 - **Two more hand-written summaries** (a cardiac case and a knee replacement, not in the pack). Each one found
   general bugs; they were fixed with tests (v2.7, v2.10 in STATUS.md). The knee summary still leaves 2 review
   items on purpose: "to continue" with no end date, and 2 advice lines the translator gets wrong. Both stay in
@@ -249,8 +249,9 @@ Measured, not assumed (logs in `FULL_CODE/docs/STATUS.md`):
 These are honest limits of a hackathon tool built on synthetic data:
 
 - **Fitted to the pack.** The rules are fitted to the five summary styles of this synthetic pack. Other
-  layouts are found by the line model, but a medicine line in a wording the rules cannot read (several
-  medicines in one sentence, an unknown table column) is flagged for the reviewer, not read.
+  layouts are found by the line model. Several medicines in one sentence are split only when each one
+  follows a ',' or ';' with its own amount. A line the rules still cannot read (medicines joined by 'and', an
+  unknown table column) is flagged for the reviewer, not read.
 - **Hindi for new sentences.** The phrase bank covers every sentence in the 2,000 pack summaries. For new
   sentences, the offline translator can still pass a line that is subtly wrong; that is why every machine
   line is shown to the reviewer.

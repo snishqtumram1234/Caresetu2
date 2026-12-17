@@ -60,8 +60,23 @@ def title_generic(generic: str) -> str:
     return " ".join(words)
 
 
+def shown_generic(m: Medicine | StopItem) -> str:
+    """The generic to show. A combination in the drug reference ('ferrous sulphate + folic acid') whose line
+    names exactly one of its parts ('Tab. Ferrous sulphate 200 mg') is shown as that part only: the patient
+    must never read an ingredient the doctor did not write. A brand ('Shelcal') names no part: full name.
+    Only a name that joins nothing ('+', '-', '/', '&', 'and', 'with') counts as one part: 'Iron + Folic acid'
+    or 'Amoxicillin-Clavulanate' keep the full name, so a part the reference spells differently is never
+    dropped."""
+    parts = [p.strip() for p in m.generic.split(" + ")] if " + " in m.generic else []
+    written = (m.name_as_written or "").lower()
+    if not parts or re.search(r"[+/&-]|\b(?:and|with)\b", written):
+        return m.generic
+    named = [p for p in parts if re.search(r"\b" + re.escape(p) + r"\b", written)]
+    return named[0] if len(parts) > 1 and len(named) == 1 else m.generic
+
+
 def display_name(m: Medicine) -> str:
-    name = title_generic(m.generic)
+    name = title_generic(shown_generic(m))
     if m.brand and m.brand.lower() != m.generic:
         name += f" ({m.brand})"
     return name
@@ -231,7 +246,7 @@ def medicine_entry(m: Medicine) -> dict:
 
 
 def stop_entry(s: StopItem) -> str:
-    name = title_generic(s.generic)
+    name = title_generic(shown_generic(s))
     brand = re.sub(r"^(?:Tab(?:let)?\.?|T\.|Cap\.?|Inj\.?|Injection)\s+", "", s.name_as_written, flags=re.I)
     from . import reference
 

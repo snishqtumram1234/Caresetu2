@@ -11,17 +11,28 @@ Safety:
 - a line the model calls a STOP goes to the stop block, never to the medicine list; a line that
   starts with a stop word ('STOP', 'Do not take', 'Discontinue') before a drug name is a STOP whatever the
   model says;
+- a line that starts with a visit word ('F/u', 'Review', 'Next visit') and holds a date, with no drug name,
+  is a follow-up whatever the model says (the model was unsure of short lines like 'F/u Obs OPD 12.06.2026');
 - the caller flags every plan built this way (`model_found_lines`), so a clinician must check it before the
   fridge sheet unlocks.
 """
 
 from __future__ import annotations
 
+import re
+
 from . import linemodel
+from .dates import find_dates
 from .find_meds import _STOP_LEAD_RE, _STOP_RE, first_drug, strip_bullet
 from .sections import Line, Sections
 
 MIN_P = 0.5
+# 'F/u Obs OPD 12.06.2026', 'Review on 12/06/2026', 'Next visit: ...': a visit word at the start and a date
+_FOLLOWUP_LEAD_RE = re.compile(
+    r"^(?:f/u|f/up|follow[\s-]*up|review|revisit|re-visit|next\s+(?:visit|review|appointment)|"
+    r"come\s+back|see\s+(?:in|at))\b",
+    re.I,
+)
 _TARGET = {
     "MED": ("medications", None),
     "MED_OTHER": ("medications", None),
@@ -54,6 +65,8 @@ def fill_missing(sec: Sections, norm: str) -> dict[str, int]:
         body = strip_bullet(ln.text)
         if (_STOP_RE.match(body) or _STOP_LEAD_RE.match(body)) and first_drug(body):
             label, p = "STOP", 1.0  # a clear stop word before a drug name is a stop, whatever the model says
+        elif _FOLLOWUP_LEAD_RE.match(body) and find_dates(body) and not first_drug(body):
+            label, p = "FOLLOWUP", 1.0  # a visit word and a date: a follow-up, whatever the model says
         if p < MIN_P or label not in _TARGET:
             continue
         key, sub = _TARGET[label]

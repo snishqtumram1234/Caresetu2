@@ -43,6 +43,15 @@ def _tests(s: str) -> list[str]:
     return [t.strip() for t in re.split(r",|\band\b", s) if t.strip()]
 
 
+# 'F/u Obs OPD', 'Review Medicine OPD': a visit word, then the clinic, with no 'in' between
+_VISIT_AT_RE = re.compile(
+    r"^(f/u|f/up|follow[\s-]*up|review|revisit)\s+(?:at\s+|with\s+)?"
+    r"(.*\b(?:OPD|clinic|department|dept\.?))$",
+    re.I,
+)
+_VISIT_WORD = {"f/u": "Follow-up", "f/up": "Follow-up", "revisit": "Revisit", "review": "Review"}
+
+
 def parse_follow_up(text: str) -> list[FollowUp]:
     """One follow-up line -> a FollowUp per date found on it."""
     line = strip_bullet(text)
@@ -93,6 +102,11 @@ def parse_follow_up(text: str) -> list[FollowUp]:
             m3 = re.match(r"^\(?\s*(?:at\s+)?(.+?)\)?$", after) if after else None
             if m3:
                 with_whom = m3.group(1).strip()
+    m7 = _VISIT_AT_RE.match(purpose or "") if not with_whom else None
+    if m7:
+        word = m7.group(1).lower()
+        purpose = _VISIT_WORD.get(word, "Follow-up")
+        with_whom = m7.group(2).strip()
     if purpose:
         purpose = re.sub(r"^Get\s+(.+?)\s+done$", r"\1", purpose)
         m4 = _WITH_REPORTS_RE.match(purpose)

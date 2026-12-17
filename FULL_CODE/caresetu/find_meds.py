@@ -114,6 +114,45 @@ def first_drug(text: str) -> reference.DrugMatch | None:
     return hits[0] if hits else None
 
 
+# a take-home drug followed by its own amount ('Thyronorm 50 mcg', 'Ferrous sulphate 200 mg')
+AMOUNT_AFTER = re.compile(r"^[^,;]{0,40}?\d+(?:\.\d+)?\s*(?:mg|mcg|g|units?|iu|ml)\b", re.I)
+_FORM_WORD = _PREFIX_RE.pattern[1:-3]  # the dose-form words of _PREFIX_RE, without its '^' and '\s+'
+_SPLIT_BEFORE_RE = re.compile(r"[,;]\s*(?:" + _FORM_WORD + r"\s*)?$", re.I)
+
+
+def split_medicines(text: str) -> list[str] | None:
+    """'Tab. A 50 mcg OD lifelong, Tab. B 200 mg OD x 3 months.' -> one part per medicine, or None.
+
+    Split only when every take-home drug on the line has its own amount, and each one after the first follows
+    a ',' or ';' (with or without 'Tab.', 'Cap.' ... before its name). Otherwise the line is left whole and
+    the accounting raises its 'several medicines on one line' alarm, as before."""
+    hits = [
+        h
+        for h in reference.find_drugs(text)
+        if reference.is_discharge_drug(h.generic) and AMOUNT_AFTER.match(text[h.end :])
+    ]
+    if len({h.generic for h in hits}) < 2 or len({h.generic for h in hits}) != len(hits):
+        return None
+    cuts = []
+    for h in hits[1:]:
+        m = _SPLIT_BEFORE_RE.search(text[: h.start])
+        if not m:
+            return None
+        cuts.append((m.start(), m.start() + 1))  # cut at the ',' or ';'
+    parts, pos = [], 0
+    for sep_start, sep_end in cuts:
+        parts.append(text[pos:sep_start])
+        pos = sep_end
+    parts.append(text[pos:])
+    parts = [p.strip(" .,;") for p in parts]
+    if any(
+        len([h for h in reference.find_drugs(p) if reference.is_discharge_drug(h.generic)]) != 1
+        for p in parts
+    ):
+        return None
+    return parts
+
+
 _RATIO_LABEL_RE = re.compile(r"\d+/\d+(?=\s*\()")
 
 
@@ -185,6 +224,16 @@ def classify(sections: Sections) -> list[MedLine]:
     """Every non-empty line of the medications section and the STOP block, classified."""
     out: list[MedLine] = []
     for ln in sections.get("medications"):
+        text = strip_bullet(ln.text)
+        parts = None if ln.text.strip().startswith("|") or _STOP_RE.match(text) else split_medicines(text)
+        if parts:
+            for part in parts:
+                ml = _classify_line(Line(ln.no, part), in_stop_block=False, prev=out)
+                ml.note = (
+                    ml.note + "; " if ml.note else ""
+                ) + f"split from a line with {len(parts)} medicines"
+                out.append(ml)
+            continue
         out.append(_classify_line(ln, in_stop_block=False, prev=out))
     for ln in sections.get("stop"):
         out.append(_classify_line(ln, in_stop_block=True, prev=out))

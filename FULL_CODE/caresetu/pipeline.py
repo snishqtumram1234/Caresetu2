@@ -58,6 +58,17 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
             )
         )
     med_lines = classify(sec)
+    split = sorted({ml.line.no for ml in med_lines if "split from a line with" in ml.note})
+    for no in split:
+        parts = [ml.text for ml in med_lines if ml.line.no == no]
+        plan.flags.append(
+            Flag(
+                "several_medicines_split",
+                f"One line held {len(parts)} medicines; it was read as {len(parts)} separate medicines: "
+                + " | ".join(parts)
+                + ". Check each dose, frequency and duration against the summary.",
+            )
+        )
     entries: list[tuple] = []  # (Medicine, MedLine, [taper-step MedLines])
     for ml in med_lines:
         if ml.kind == "medicine" and ml.generic and not reference.is_discharge_drug(ml.generic):

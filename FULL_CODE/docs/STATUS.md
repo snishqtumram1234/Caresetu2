@@ -271,6 +271,34 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.14 (2026-12-17): the two stress summaries that were still read wrong
+
+Of the six hand-written summaries in formats unlike the pack (`tests/fixtures/stress/`), 4 were read correctly
+and 2 were flagged with a wrong or missing value. Both are now read correctly (6/6; still locked for review).
+- #5 'F/u Obs OPD 12.06.2026' (no follow-up heading): the line model called it a heading (p 0.46), so the date
+  was missed and the line became an 'unknown medicine' alarm. Now a line that starts with a visit word (F/u,
+  Review, Next visit ...) and holds a date, with no drug name, is a follow-up whatever the model says
+  (`linefill.py`, like the existing STOP rule). 'F/u <clinic>' and 'Review <clinic>' with no 'in' now give
+  the clinic as who and 'Follow-up' / 'Review' as why (`advice.py`).
+- #3 'Plan: Tab. Thyronorm 50 mcg OD ... lifelong, Tab. Ferrous sulphate 200 mg OD ... x 3 months.': the
+  whole line was one medicine (iron missing; Thyronorm given 3 months instead of lifelong). A line is now split
+  into one medicine per part when every take-home drug has its own amount and each one after the first follows
+  a ',' or ';' (`find_meds.split_medicines`). 'and', a combination tablet, or 'keep apart from iron 100 mg' are
+  never split; they keep the old alarm. A split line adds a review flag (`several_medicines_split`).
+- Found while fixing #3 (a faithfulness bug): 'Tab. Ferrous sulphate' was shown to the patient as 'Ferrous
+  Sulphate + Folic Acid', the drug reference's only entry; the folic acid was never written. A combination
+  whose written name plainly names one part only (no '+', '-', '/', '&', 'and', 'with') is now shown as that
+  part (medicines and stops). A first, looser version would have shown 'Tab. Iron + Folic acid (IFA)' as
+  'Folic Acid' (dropping the iron, 'iron' is not spelled as in the reference) in 530 pack texts: caught by the
+  2,000-summary comparison before any commit, and made strict. Tests hold those pack wordings.
+- The stress expectation for #3 named the iron tablet 'ferrous sulphate', an ID the drug reference does not
+  have; it now uses the reference's ID 'ferrous sulphate + folic acid'. The expected values did not change, and a
+  new test checks that no text says 'folic'.
+- New `tests/test_stress_formats.py` (23 tests) runs all six stress summaries on every test run (before, only
+  `scripts/ml_stress.py` did).
+- Proof: on the 2,000 pack summaries, 0 plans, 0 output lines, 0 accounting results and 0 section splits
+  changed (snapshots of the old and new code). The two hand-written audit summaries: output identical.
+
 ## v2.13 (2026-12-17): translator warm-up, saved translations, and a "translating" message
 
 - Measured first (summary 2, 12 machine lines): first paste 25.2 s without a warm-up, 21.6 s after one. Loading

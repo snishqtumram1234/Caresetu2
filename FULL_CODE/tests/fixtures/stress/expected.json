@@ -1,7 +1,7 @@
 {
  "1_markdown.txt": {"meds": {"metformin": ["500", "mg", "BD", "days", 30], "amlodipine": ["5", "mg", "OD", "lifelong", null], "paracetamol": ["650", "mg", "SOS", "none", null]}, "stops": ["glimepiride"], "dates": ["2026-05-15"]},
  "2_lowercase_nocolon.txt": {"meds": {"azithromycin": ["500", "mg", "OD", "days", 3], "paracetamol": ["650", "mg", "TDS", "days", 5], "ASCORIL (not in the drug reference)": null}, "stops": [], "dates": ["2026-05-20"]},
- "3_one_line_many.txt": {"meds": {"levothyroxine": ["50", "mcg", "OD", "lifelong", null], "ferrous sulphate": ["200", "mg", "OD", "days", 90]}, "stops": [], "dates": ["2026-06-01"]},
+ "3_one_line_many.txt": {"meds": {"levothyroxine": ["50", "mcg", "OD", "lifelong", null], "ferrous sulphate + folic acid": ["200", "mg", "OD", "days", 90]}, "stops": [], "dates": ["2026-06-01"]},
  "4_table_other_columns.txt": {"meds": {"pantoprazole": ["40", "mg", "OD", "days", 7], "ondansetron": ["4", "mg", "SOS", "none", null]}, "stops": [], "dates": ["2026-06-10"]},
  "5_terse_shorthand.txt": {"meds": {"cefuroxime": ["500", "mg", "BD", "days", 5], "pantoprazole": ["40", "mg", "OD", "days", 5], "calcium carbonate + vitamin d3": ["500", "mg", "BD", "days", 180]}, "stops": ["aspirin"], "dates": ["2026-06-12"]},
  "6_sentences.txt": {"meds": {"tiotropium": ["18", "mcg", "OD", "lifelong", null], "prednisolone": ["30", "mg", "OD", "days", 5]}, "stops": [], "dates": ["2026-07-03"]}

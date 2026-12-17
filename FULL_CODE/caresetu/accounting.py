@@ -46,8 +46,10 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
             alarms.append(
                 {"type": "hospital_only_in_med_section", "line": ml.line.no, "text": ml.line.text.strip()}
             )
-    # medication-section line numbers -> the MedLine that consumed them
-    by_line = {ml.line.no: ml for ml in med_lines}
+    # medication-section line numbers -> the MedLines that consumed them (several when a line was split)
+    by_line: dict[int, list[MedLine]] = {}
+    for ml in med_lines:
+        by_line.setdefault(ml.line.no, []).append(ml)
     lines = text.split("\n")
     offsets, pos = [], 0
     for ln in lines:
@@ -58,7 +60,8 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
     meds = set(medicine_generics)
     for hit in reference.find_drugs(text):
         lno = _line_of(offsets, hit.start)
-        ml = by_line.get(lno)
+        here = by_line.get(lno, [])
+        ml = next((x for x in here if x.generic == hit.generic), here[0] if here else None)
         if ml is not None and ml.kind == "medicine" and ml.generic == hit.generic and hit.generic in meds:
             label = "discharge medicine"
         elif ml is not None and ml.kind == "stop" and ml.generic == hit.generic:
