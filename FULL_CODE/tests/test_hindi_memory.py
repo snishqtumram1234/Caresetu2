@@ -120,7 +120,7 @@ def test_memory_is_loaded_again_after_a_restart(client):
 
 
 def test_no_duplicate_alarm_when_the_model_found_the_medicines():
-    text = TEXT.replace("DISCHARGE MEDICATIONS:", "Medicines to continue at home")
+    text = TEXT.replace("DISCHARGE MEDICATIONS:", "Continue the following")
     res = process("X", text)
     assert any(f.code == "model_found_lines" for f in res.flags)
     assert not [a for a in res.accounting.get("alarms", []) if a["type"] == "no_medication_section"]

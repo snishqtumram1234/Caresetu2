@@ -17,15 +17,15 @@ Name: Test Patient    Age/Sex: 58/F
 DIAGNOSIS: Type 2 diabetes mellitus
 HOSPITAL COURSE:
 Treated with Inj. Ceftriaxone 1 g IV BD and Inj. Pantoprazole 40 mg IV OD.
-Medicines to take at home
+Continue the following
 1. Tab. Metformin 500 mg BD after food x 1/12
 2. Tab. Atorvastatin 20 mg HS x 1/12
 3. Tab. Paracetamol 650 mg SOS for fever
 STOP Tab. Glimepiride 2 mg (low sugars)
-When to come back
+Watch out for
 - Fever above 101 F
 - Sugar below 70 mg/dL
-Next visit
+Revisit
 - Medicine OPD on 12/04/2026 with FBS report
 """
 
@@ -72,8 +72,8 @@ def test_a_plan_built_with_the_model_is_always_flagged_and_locked():
 
 
 def test_known_headings_do_not_use_the_model():
-    known = UNKNOWN_HEADINGS.replace("Medicines to take at home", "DISCHARGE MEDICATIONS:")
-    known = known.replace("When to come back", "REVIEW SOS IF:").replace("Next visit", "FOLLOW UP:")
+    known = UNKNOWN_HEADINGS.replace("Continue the following", "DISCHARGE MEDICATIONS:")
+    known = known.replace("Watch out for", "REVIEW SOS IF:").replace("Revisit", "FOLLOW UP:")
     r = process("T", known)
     assert not any(f.code == "model_found_lines" for f in r.plan.flags)
     assert {m.generic for m in r.plan.medicines} == {"metformin", "atorvastatin", "paracetamol"}

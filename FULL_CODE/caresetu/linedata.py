@@ -103,41 +103,35 @@ def known_heading(text: str) -> bool:
 
 # ---------------------------------------------------------------- format variants
 
-# Heading names the rules do not know (checked by tests/test_linedata.py).
+# Heading names the rules do not know (checked below and by tests/test_linedata.py). v2.9 taught the rules
+# common wordings ('Home medicines', 'Warning signs', 'Next visit', 'Food'...); the line model was trained
+# with those names in this list, and the list now holds only names the rules still do not know.
 UNKNOWN_NAMES: dict[str, list[str]] = {
     "medications": [
-        "Medicines to take at home",
-        "Home medicines",
-        "Take home medication",
-        "Prescription",
-        "Drugs advised",
-        "Medication list",
-        "Discharge prescription",
-        "Your medicines",
+        "Continue the following",
+        "To be taken regularly",
+        "Treatment plan",
+        "Going home with",
+        "Regular treatment",
     ],
-    "stop": ["Medicines to discontinue", "Stop these medicines", "Discontinued drugs"],
-    "warning_signs": [
-        "When to come back",
-        "Warning signs",
-        "Emergency signs",
-        "Seek care at once if",
-        "Red flags",
-    ],
-    "follow_up": ["Next visit", "Appointments", "Revisit", "Next appointment", "OPD visit"],
-    "advice": ["Lifestyle", "Care at home", "Home care", "Recommendations"],
+    "stop": ["Avoid the following", "Hold these", "No longer needed"],
+    "warning_signs": ["Seek care at once if", "Alarm symptoms", "Watch out for"],
+    "follow_up": ["Revisit", "See us again", "Coming back on"],
+    "advice": ["Lifestyle", "Recommendations", "Self care", "Precautions"],
     "diagnosis": ["Impression", "Final impression", "Diagnoses"],
     "history": ["Presenting complaint", "Background", "Clinical history"],
     "course": ["Hospital stay", "Summary of stay", "Treatment given"],
     "procedure": ["Surgery done", "Operation", "Procedures performed"],
     "investigations": ["Labs", "Test results", "Reports"],
     "condition": ["Condition on leaving", "Discharge status", "On discharge"],
-    "diet": ["Food", "Eating", "Nutrition"],
-    "activity": ["Exercise", "Movement", "Rest and activity"],
-    "wound": ["Dressing", "Stitches", "Incision care"],
-    "other": ["Also", "Misc", "Other advice"],
+    "diet": ["Nutrition", "Meals", "What to eat"],
+    "activity": ["Movement", "Rest and activity", "Mobility"],
+    "wound": ["Incision care", "Scar care", "Site care"],
+    "other": ["Also", "Misc", "Additional"],
 }
 _KNOWN = {n for names in HEADINGS.values() for n in names} | set(_SUB_TO_KEY)
 assert not {n.lower() for names in UNKNOWN_NAMES.values() for n in names} & _KNOWN
+assert not [n for names in UNKNOWN_NAMES.values() for n in names if heading_key(n) or heading_key(n + ":")]
 
 _NUM_WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
 _UNITS = {"7": "day", "52": "week", "12": "month"}

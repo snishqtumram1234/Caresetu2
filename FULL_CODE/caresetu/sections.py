@@ -63,11 +63,68 @@ HEADINGS: dict[str, list[str]] = {
     "follow_up": ["follow-up", "f/u", "follow up", "review"],
 }
 ADVICE_SUBHEADINGS: dict[str, list[str]] = {
-    "diet": ["diet"],
-    "activity": ["activity", "physical activity"],
-    "wound": ["wound care", "wound", "care of the wound"],
-    "other": ["other", "others", "general", "other instructions"],
+    "diet": ["diet", "food", "food and drink", "diet and fluids", "eating"],
+    "activity": [
+        "activity",
+        "physical activity",
+        "exercise",
+        "exercises",
+        "activity and exercise",
+        "walking",
+    ],
+    "wound": ["wound care", "wound", "care of the wound", "dressing", "stitches"],
+    "other": ["other", "others", "general", "other instructions", "other advice"],
 }
+
+# Headings written in other words, with or without ':' after them ('Medicines to continue at home',
+# 'Stop these medicines', 'When to rush back to hospital', 'Next visits', 'Home care tips').
+# The whole line must be the heading: short, no digits, no full stop, and it must start (or end) with the
+# words below, so a sentence such as 'Continue previous medications as before.' is never a heading.
+_MEDS = r"(?:medicines?|medications?|meds|drugs|tablets|prescription)"
+_LOOSE_HEADINGS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "stop",
+        re.compile(
+            rf"^(?:please\s+)?(?:stop|discontinue|do\s+not\s+take)\b.*\b{_MEDS}"
+            rf"|^{_MEDS}\s+(?:to\s+(?:be\s+)?)?(?:stop(?:ped)?|discontinued?|not\s+to\s+(?:be\s+)?taken?)\b"
+            rf"|^(?:stopped|discontinued)\s+{_MEDS}$"
+        ),
+    ),
+    (
+        "medications",
+        re.compile(
+            rf"^(?:(?:your|home|discharge|current|daily|take\s+home)\s+)?{_MEDS}"
+            r"(?:\s+(?:to\s+(?:continue|take|be\s+taken)|at\s+home|on\s+discharge|after\s+discharge|advised"
+            r"|prescribed|list|to\s+continue\s+at\s+home|to\s+take\s+at\s+home|and\s+doses?)\b[a-z ]*)?$"
+        ),
+    ),
+    (
+        "warning_signs",
+        re.compile(
+            r"^(?:when\s+to\s+(?:rush|come|go|return)\s+back|when\s+to\s+(?:come|go|return|rush)\s+to"
+            r"|(?:warning|danger|emergency)\s+signs?|red\s+flags?|signs\s+to\s+watch|come\s+back\s+(?:immediately\s+)?if"
+            r"|go\s+to\s+(?:the\s+)?(?:hospital|emergency|casualty)\s+(?:immediately\s+)?if)\b[a-z ]*$"
+        ),
+    ),
+    (
+        "follow_up",
+        re.compile(
+            r"^(?:(?:your\s+)?next\s+(?:visits?|appointments?|reviews?|check[- ]?ups?)"
+            r"|follow[- ]?up\s+(?:visits?|appointments?|plan|dates?)"
+            r"|(?:review|opd)\s+(?:visits?|appointments?|dates?)"
+            r"|appointments?)$"
+        ),
+    ),
+    (
+        "advice",
+        re.compile(
+            r"^(?:home\s+care(?:\s+(?:tips|advice|instructions))?|care\s+(?:at\s+home|tips)"
+            r"|(?:advice|instructions)\s+(?:at|for)\s+home|lifestyle\s+advice|general\s+instructions"
+            r"|discharge\s+(?:advice|instructions)|do'?s\s+and\s+don'?ts)$"
+        ),
+    ),
+]
+_LOOSE_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z '/&-]{2,60}?)\s*(?::|\s-)?\s*$")
 _NAME_TO_KEY = {n: k for k, names in HEADINGS.items() for n in names}
 _SUB_TO_KEY = {n: k for k, names in ADVICE_SUBHEADINGS.items() for n in names}
 _HEAD_RE = re.compile(r"^([A-Za-z][A-Za-z /&().'-]{0,60}?)\s*(?::|\s-)(?:\s+(.*))?$")
@@ -83,15 +140,29 @@ def heading_key(line: str) -> tuple[str, str] | None:
     if not line or line[0] == " ":
         return None
     m = _HEAD_RE.match(line)
-    if not m:
-        return None
-    key = _NAME_TO_KEY.get(m.group(1).strip().lower())
+    key = _NAME_TO_KEY.get(m.group(1).strip().lower()) if m else None
     if key is None:
-        return None
+        return _loose_heading(line)
     rest = (m.group(2) or "").strip()
     if key == "warning_signs" and _WARN_TAIL_RE.match(rest):
         rest = ""
     return key, rest
+
+
+def _loose_heading(line: str) -> tuple[str, str] | None:
+    """A heading in other words that fills the whole line, e.g. 'Medicines to continue at home'."""
+    m = _LOOSE_LINE_RE.match(line)
+    if not m:
+        return None
+    name = re.sub(r"\s+", " ", m.group(1).strip().lower())
+    if len(name.split()) > 7:
+        return None
+    if name in _NAME_TO_KEY:
+        return _NAME_TO_KEY[name], ""
+    for key, pat in _LOOSE_HEADINGS:
+        if pat.match(name):
+            return key, ""
+    return None
 
 
 def split_sections(text: str) -> Sections:
@@ -112,7 +183,8 @@ def split_sections(text: str) -> Sections:
             sub = None
             sec.headings.setdefault(current, Line(no, raw))
             if current == "medications" and sec.template is None:
-                sec.template = _HEAD_RE.match(raw).group(1).strip()
+                hm = _HEAD_RE.match(raw) or _LOOSE_LINE_RE.match(raw)
+                sec.template = hm.group(1).strip()
             sec.parts.setdefault(current, [])
             if rest:
                 sec.parts[current].append(Line(no, rest))

@@ -271,6 +271,22 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.9 (2026-12-17): headings written in other words are read by the rules
+
+- `caresetu/sections.py`: a heading may now be written in other words, with or without a ':' after it:
+  'Medicines to continue at home', 'Stop these medicines', 'When to rush back to hospital', 'Next visits',
+  'Home care tips', and advice sub-headings 'Food:' and 'Exercise:'. The whole line must be the heading: at
+  column 0, at most 7 words, no digits, no full stop, and it must start with the heading words. So a sentence
+  such as 'Continue previous medications as before.' or 'Stop smoking' is never a heading (tests).
+- Such summaries no longer need the line model, so no "headings were not recognised" flag appears. The line
+  model and its flag stay for headings that are still unknown.
+- Proof: 0 of the 2,000 pack summaries split differently; dev PRIMARY 1.0000; the 300 test predictions are
+  byte-identical; check_all 0 crashes, 0 alarms. On audit/my_test_summary.txt the plan is the same as before
+  (9 medicines, 2 stops, 4 warning signs, 3 visits, all advice), with 0 review items instead of 1.
+- `linedata.UNKNOWN_NAMES` (heading names used to make training variants) held names the rules now know; they
+  were replaced by names the rules still do not know. The saved line model was trained on the old list and was
+  not retrained.
+
 ## v2.8 (2026-12-17): offline machine translation for lines with no known Hindi
 
 - `caresetu/mt_hi.py`: Meta's NLLB-200 distilled 1.3B (CTranslate2 int8, CPU, offline; CC-BY-NC 4.0) translates
