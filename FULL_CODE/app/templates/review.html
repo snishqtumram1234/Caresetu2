@@ -42,6 +42,10 @@
     <button type="submit">Save the Hindi</button>
   </form>
 </section>{% endif %}
+{% if machine %}<section class="card"><h2>Hindi made by the offline translator ({{ machine|length }})</h2>
+  <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve.</p>
+  <ul>{% for en, hi in machine %}<li>{{ en }}<br><span lang="hi"><b>{{ hi }}</b></span></li>{% endfor %}</ul>
+</section>{% endif %}
 <details class="card"><summary>Correct the source text and run again</summary>
   <form method="post" action="/review/{{ sid }}/edit">
     <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>

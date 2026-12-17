@@ -26,6 +26,17 @@ FOLLOW UP:
 """
 
 
+@pytest.fixture(autouse=True)
+def no_machine_translation(monkeypatch, tmp_path):
+    """These tests are about Hindi a reviewer types; the offline translator is switched off."""
+    from caresetu import mt_hi
+
+    monkeypatch.setenv("CARESETU_MT_DIR", str(tmp_path / "no-model"))
+    mt_hi._engine.cache_clear()
+    yield
+    mt_hi._engine.cache_clear()
+
+
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "APPROVALS_PATH", tmp_path / "approvals.json")

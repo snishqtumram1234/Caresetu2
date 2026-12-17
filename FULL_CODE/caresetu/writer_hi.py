@@ -9,6 +9,7 @@ A sentence the bank does not know is never dropped: it is kept in English inside
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from datetime import date
 
 from . import care_plan as cp
@@ -17,6 +18,14 @@ from . import phrases_hi as P
 from .fields import to_float
 from .models import Medicine, Plan
 from .writer_en import hospital_name
+
+# key(English) -> checked machine Hindi for the plan being written
+_MACHINE: ContextVar[dict | None] = ContextVar("machine_hi", default=None)
+
+
+def _known(k: str) -> str | None:
+    """Hindi for a sentence key: the phrase bank, then reviewer-typed Hindi, then checked machine Hindi."""
+    return P.ADVICE_HI.get(k) or P.LEARNED.get(k) or (_MACHINE.get() or {}).get(k)
 
 
 def long_date_hi(iso: str) -> str:
@@ -189,19 +198,25 @@ def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[
 
 def advice_hi(line: str, missing: list) -> str:
     plain = plain_en.simplify(line, extra=False)
-    hi = P.ADVICE_HI.get(P.key(plain)) or P.LEARNED.get(P.key(plain))
+    hi = _known(P.key(plain))
     if hi:
         return hi + "।"
     missing.append(plain)
     return f"{P.FALLBACK}: {plain}."
 
 
-def diagnosis_hi(d: str, missing: list) -> str:
+def diag_text(d: str) -> str:
+    """A diagnosis line as the Hindi writer sees it (list number removed, dates as ISO)."""
     d = re.sub(r"^\s*\d+[.)]\s*", "", d).strip()
     for start, end, _w, iso in sorted(dates.find_dates(d), reverse=True):
         d = d[:start] + iso + d[end:]
+    return d
+
+
+def diagnosis_hi(d: str, missing: list) -> str:
+    d = diag_text(d)
     out = plain_en.apply_rules(d, P.DIAG_COMPILED)
-    if out == d and P.LEARNED.get(P.key(d)):
+    if out == d and P.LEARNED.get(P.key(d)):  # reviewer-typed only: no machine Hindi for diagnoses
         return P.LEARNED[P.key(d)].rstrip("।.") + "।"
     if out == d:
         missing.append(d)
@@ -277,6 +292,14 @@ def _section(title: str, items: list[str], missing: list) -> list[str]:
 
 def build(plan: Plan) -> tuple[str, list[str]]:
     """-> (Hindi text, sentences the bank did not know)."""
+    token = _MACHINE.set({P.key(k): v for k, v in plan.machine_hi.items()})
+    try:
+        return _build(plan)
+    finally:
+        _MACHINE.reset(token)
+
+
+def _build(plan: Plan) -> tuple[str, list[str]]:
     missing: list[str] = []
     hosp_en = hospital_name(plan)
     hosp = P.HOSPITALS.get(hosp_en)

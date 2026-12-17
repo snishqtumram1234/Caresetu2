@@ -271,6 +271,28 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.8 (2026-12-17): offline machine translation for lines with no known Hindi
+
+- `caresetu/mt_hi.py`: Meta's NLLB-200 distilled 1.3B (CTranslate2 int8, CPU, offline; CC-BY-NC 4.0) translates
+  only advice and warning lines that the phrase bank and reviewer memory do not know. Diagnoses never go through
+  it: they use the rules, or a reviewer. Every machine line must pass a gate, or it stays in English and is
+  flagged. The gate checks: same numbers; Hindi script, with no half-English words; "not" kept and none added;
+  fixed Hindi for about 100 medical words (`mt_glossary.py`); and the back-translation to English keeping 80%
+  or more of the content words.
+- Measured on 156 English lines whose Hindi we know: 52 pass the gate. A 600M model passed 51, but more of
+  its passes were wrong or stilted. Before the glossary, wrong lines that passed included "breathe out" ->
+  "breathe in", "jaundice" -> "gallbladder", "pus" -> "stool" and "calf" -> a young cow; each is now refused,
+  and `tests/test_mt_hi.py` holds cases like them.
+- The review page lists every machine-made line next to its English, for the reviewer to read.
+- The model is not in git or the zip (1.3 GB): `python FULL_CODE/scripts/get_mt_model.py` downloads and
+  converts it into `models/nllb_ct2`. Without it, everything works as in v2.7.
+- New diagnosis rules: "(on treatment)", heart failure with an EF figure, and "COPD with acute exacerbation".
+- On the hand-written test summary, all 10 lines that were in English now get Hindi (8 machine, 2 by rules),
+  and 1 review item is left (the line-model notice).
+- Checks: 596 tests pass with the model installed; dev 1.0000; the 300 test lines are identical (the pack has
+  no unknown lines, so the translator never runs on it); check_all: 0 crashes, Hindi failed 0
+  (`audit/logs/mt_final_checks.txt`).
+
 ## v2.7 (2026-12-17): fixes from a hand-written test summary in a new format
 
 - Lines under "Advice" before any sub-heading, and sub-headings like "Diet:" with no indent, were silently

@@ -96,6 +96,7 @@ class Plan:
     other_advice: list[str] = field(default_factory=list)
     follow_ups: list[FollowUp] = field(default_factory=list)
     pending_results: list[str] = field(default_factory=list)  # tests not ready at discharge, as written
+    machine_hi: dict[str, str] = field(default_factory=dict)  # English line -> checked machine Hindi (mt_hi)
     emergency_line: str | None = None
     flags: list[Flag] = field(default_factory=list)
 

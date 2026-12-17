@@ -212,6 +212,7 @@ def review(request: Request, sid: str, error: str = ""):
             "error": error,
             "edited_from": EDITED_FROM.get(sid),
             "untranslated": untranslated(sid),
+            "machine": list(res.plan.machine_hi.items()),
             "text": _text(sid),
             "source": views.highlighted_source(res),
         },

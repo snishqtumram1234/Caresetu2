@@ -6,7 +6,7 @@ import dataclasses
 import traceback
 from datetime import datetime
 
-from . import config, extras, fields, linefill, reference
+from . import config, extras, fields, linefill, mt_hi, reference
 from .accounting import account
 from .advice import fill_advice
 from .care_plan import build_line
@@ -17,7 +17,7 @@ from .readability import fk_grade
 from .sections import Sections, header_fields, split_sections
 from .writer_en import write_en
 from .writer_hi import build as build_hi
-from .writer_hi import write_hi
+from .writer_hi import diag_text, write_hi
 
 
 def _parse(text: str, plan: Plan, state: dict) -> dict:
@@ -146,6 +146,11 @@ def process(summary_id: str, text: str) -> Result:
                     plan.flags.append(f)
         text_en = write_en(plan)
         text_hi, untranslated = build_hi(plan)
+        if untranslated:  # offline machine translation, only lines that pass every check (mt_hi)
+            diag = {diag_text(d) for d in plan.diagnosis}  # diagnoses: rules or a reviewer, never a machine
+            plan.machine_hi = mt_hi.translate([s for s in untranslated if s not in diag])
+            if plan.machine_hi:
+                text_hi, untranslated = build_hi(plan)
         if untranslated:  # one review item for all of them; the reviewer can type the Hindi in the app
             plan.flags.append(
                 Flag(

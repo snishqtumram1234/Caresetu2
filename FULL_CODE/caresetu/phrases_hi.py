@@ -465,6 +465,12 @@ def _side(m: re.Match, g: int = 1, fem: bool = False) -> str:
 
 DIAG_RULES: list[tuple[str, object]] = [
     (r"Hypothyroidism", "थायरॉइड की कमी (हाइपोथायरॉइडिज़्म)"),
+    (r"\s*\(on treatment\)", " (इलाज चल रहा है)"),
+    (
+        r"Acute decompensated heart failure \(HFrEF, (?:LV)?EF (\d+)%\)",
+        r"दिल की कमज़ोरी (हार्ट फ़ेल्योर) का अचानक बढ़ना, दिल कम पंप कर रहा है (पंपिंग \1%)",
+    ),
+    (r"COPD with acute exacerbation|Acute exacerbation of COPD", "COPD (फेफड़ों की पुरानी बीमारी) का अचानक बढ़ना"),
     (r"Systemic hypertension", "हाई ब्लड प्रेशर"),
     (r"Dyslipidaemia", "खून में चर्बी (कोलेस्ट्रॉल) बढ़ी हुई"),
     (r"Type (\d) diabetes mellitus", r"टाइप \1 डायबिटीज़ (शुगर)"),

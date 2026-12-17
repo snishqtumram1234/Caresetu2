@@ -23,3 +23,4 @@ __pycache__/
 
 # read-only audit reports and logs (hold copies of pack text)
 /audit/
+/models/
