@@ -271,6 +271,22 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.23 (2026-12-17): technical fixes: advice under the medicines heading; dose number with no unit
+
+- An advice line under the medicines heading ('Drink plenty of water', 'Avoid alcohol and smoking') used to raise
+  an `unknown_medicine` alarm and be left off the patient's plan. Now it is moved, as written, to the advice
+  list and flagged `advice_in_medicine_list`. Only when the line has 3+ words and no drug name, no word within
+  80% of a drug-list name (difflib), no medicine word (tablet, syrup, insulin, antibiotic, mg …), no dose, no
+  frequency and no time slot. Kept as an alarm (tested): 'Tab Metfromin 500 mg BD', 'Metfromin twice a day',
+  'Continue Metfromin as before please', 'Walk daily for 20 minutes', 'Stop all antibiotics after course',
+  and 'Keep the wound clean and dry' ('clean' is close to 'clexane': the guard is strict on purpose). A line in
+  a stop block is never moved.
+- A bare-number dose ('T Pan 45') keeps its number and the drug list's unit as before, and is now flagged
+  `unit_not_written` when the number is not a typical strength of the drug. Pack count first: 597 bare-number
+  doses, 0 of them outside the known strengths, so 0 new flags on the pack.
+- Proof: all 2,000 summaries before/after (submission line, flags, alarms, advice lists, rendered sheet Hindi +
+  English): 0 changed. Tests: `test_advice_and_unit.py` (31).
+
 ## v2.22 (2026-12-17): who reads this sheet (framing page); page 1 back to 11 pt or more
 
 - New `docs/WHO_READS_THIS.md`: the readers (patient, Class 8 grandchild, carer far away, reviewer), each need

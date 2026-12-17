@@ -2,7 +2,8 @@
 
 Every non-empty line of the medications section (and of a separate STOP block) becomes exactly one MedLine:
 medicine | stop | continue_previous | taper_step (a table 'then' row that belongs to the medicine above) |
-negated (the line says not to take the drug, without a clear STOP) | nonmed (table border, column header).
+negated (the line says not to take the drug, without a clear STOP) | nonmed (table border, column header) |
+advice (a line with nothing of a medicine in it, e.g. 'Drink plenty of water': see looks_like_advice).
 
 Safety rules for negation words (audit 2026-12-16):
 - a line that STARTS with a clear stop verb ('Do not take X', 'Discontinue X', 'Stop taking X') is a stop;
@@ -19,8 +20,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 
-from . import reference
+from . import fields, reference
 from .models import Medicine, StopItem
 from .sections import Line, Sections
 
@@ -93,7 +95,7 @@ _FORM_BY_PREFIX = [
 
 @dataclass
 class MedLine:
-    kind: str  # medicine | stop | continue_previous | taper_step | nonmed
+    kind: str  # medicine | stop | continue_previous | taper_step | nonmed | negated | advice
     line: Line
     text: str = ""  # line text without bullet / numbering
     cells: dict[str, str] = field(default_factory=dict)  # table rows only
@@ -240,6 +242,44 @@ def classify(sections: Sections) -> list[MedLine]:
     return out
 
 
+# words that make a line about medicines, so it is never moved to the advice list
+_MEDICINE_WORD_RE = re.compile(
+    r"\b(?:T|C|tabs?|tablets?|caps?|capsules?|syp|syrups?|susp|suspension|inj|injections?|insulin|oint|"
+    r"ointments?|creams?|gels?|lotions?|drops?|inhalers?|puffs?|neb|nebuli[sz]ations?|sachets?|sprays?|"
+    r"rotacaps?|patch(?:es)?|pills?|medicines?|medications?|drugs?|doses?|antibiotics?|dosage|mg|mcg|ml|"
+    r"units?|IU|Rx)\b\.?",
+    re.I,
+)
+_WORD_RE = re.compile(r"[A-Za-z]{4,}")
+_ADVICE_MIN_WORDS = 3
+
+
+def _near_drug_name(text: str) -> str | None:
+    """A word that is a drug name of the drug list, or close to one ('Metfromin' -> 'metformin')."""
+    names = [n for n in reference.name_index() if len(n) >= 4]
+    for w in _WORD_RE.findall(text):
+        close = get_close_matches(w.lower(), names, n=1, cutoff=0.8)
+        if close:
+            return close[0]
+    return None
+
+
+def looks_like_advice(text: str) -> bool:
+    """A line under the medicines heading that holds nothing of a medicine: no drug name (not even one close
+    to a name of the drug list, so a misspelt medicine still raises the alarm), no medicine word (tablet,
+    syrup, insulin, medicine ...), no dose, no frequency and no time slots. E.g. 'Drink plenty of water',
+    'Do not lift heavy weights for 6 weeks'. Such a line is moved, as written, to the advice list and
+    flagged for the reviewer; any doubt keeps it a medicine line (alarm)."""
+    if len(text.split()) < _ADVICE_MIN_WORDS or first_drug(text) or _MEDICINE_WORD_RE.search(text):
+        return False
+    if fields.AMOUNT_RE.search(text) or fields.COUNT_RE.search(text) or fields.HALF_RE.search(text):
+        return False
+    code, pattern, sos = fields.frequency(text)
+    if code or pattern or sos or fields.slot_pattern(text, exclude_units=False):
+        return False
+    return _near_drug_name(text) is None
+
+
 def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLine:
     raw = ln.text.strip()
     if raw.startswith("+") or set(raw) <= set("+-=| "):
@@ -271,6 +311,8 @@ def _classify_line(ln: Line, in_stop_block: bool, prev: list[MedLine]) -> MedLin
     text = strip_bullet(raw)
     if _CONT_RE.match(text):
         return MedLine("continue_previous", ln, text)
+    if not in_stop_block and looks_like_advice(text):
+        return MedLine("advice", ln, text, note="advice line under the medicines heading")
     stop = (_STOP_RE.match(text) or _STOP_LEAD_RE.match(text)) if not in_stop_block else None
     if stop or in_stop_block:
         body = text[stop.end() :] if stop else text

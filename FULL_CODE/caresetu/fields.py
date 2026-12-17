@@ -158,6 +158,7 @@ class Parsed:
     route: str | None = None
     extra: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
+    unit_inferred: bool = False
 
 
 # ------------------------------------------------------------------------------------------- small helpers
@@ -205,6 +206,16 @@ def reference_unit(generic: str, number: str | None = None) -> str:
         if m:
             return unit_of(m.group(1))
     return "mg"
+
+
+def is_known_strength(generic: str, number: str) -> bool:
+    """True when `number` is one of the drug's typical strengths in the drug list ('Pan 40' -> 40 mg)."""
+    d = reference.drug(generic)
+    value = to_float(number)
+    for st in d.strengths if d else []:
+        if any(to_float(n) == value for n in re.findall(NUM, st)):
+            return True
+    return False
 
 
 def reference_strength(generic: str, number: str | None) -> str | None:
@@ -316,6 +327,7 @@ class Dose:
     strength: str | None = None
     quantity: str | None = None
     slots: list[str] | None = None
+    unit_inferred: bool = False  # a bare number ('Pan 40'): the unit comes from the drug list
 
 
 def dose(main: str, generic: str, name_part: str = "", strength_label: str | None = None) -> Dose:
@@ -352,7 +364,7 @@ def dose(main: str, generic: str, name_part: str = "", strength_label: str | Non
     bare = re.match(rf"\s*({NUM})(?![\d\-/])", main)
     if bare:
         v = clean_num(bare.group(1))
-        return Dose(v, reference_unit(generic, v), strength=strength_label)
+        return Dose(v, reference_unit(generic, v), strength=strength_label, unit_inferred=True)
     return Dose()
 
 
@@ -518,6 +530,7 @@ def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
         d.quantity,
         d.slots,
     )
+    p.unit_inferred = d.unit_inferred
     if p.dose_unit == "puffs" and p.strength is None:
         p.strength = reference_strength(generic, _bare_number(main))
     code, pat, sos = frequency(rest)
@@ -585,6 +598,7 @@ def parse_table_row(cells: dict[str, str], generic: str, then_rows: list[dict[st
         d.quantity,
         d.slots,
     )
+    p.unit_inferred = d.unit_inferred
     if p.dose_unit == "puffs" and p.strength is None:
         p.strength = reference_strength(generic, _bare_number(name_cell))
     code, pat, sos = frequency(freq_cell)
@@ -717,6 +731,16 @@ def apply(med: Medicine, p: Parsed) -> Medicine:
         med.dose_value, med.dose_unit = None, None
     elif not med.dose_value and not med.taper:
         med.flags.append(Flag("dose_unclear", "No dose amount could be read from this line.", med.generic))
+    if p.unit_inferred and med.dose_value and not is_known_strength(med.generic, med.dose_value):
+        med.flags.append(
+            Flag(
+                "unit_not_written",
+                f"The line gives the dose as '{med.dose_value}' with no unit, and {med.dose_value} is not a "
+                f"usual strength of this medicine in the drug list. '{med.dose_unit}' was taken from the "
+                "drug list. Check the dose and its unit against the summary.",
+                med.generic,
+            )
+        )
     if med.frequency_code is None:
         med.flags.append(Flag("frequency_unclear", "How often to take it could not be read.", med.generic))
     if med.duration_type is None:

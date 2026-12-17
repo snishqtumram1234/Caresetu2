@@ -156,6 +156,18 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
         plan.flags.extend(med.flags)
     plan.medicines = [e[0] for e in entries]
     fill_advice(plan, sec)
+    # a line under the medicines heading with nothing of a medicine in it: kept, as written, in the advice
+    for ml in med_lines:
+        if ml.kind == "advice":
+            plan.other_advice.append(ml.text)
+            plan.flags.append(
+                Flag(
+                    "advice_in_medicine_list",
+                    "This line is under the medicines heading but has no medicine, dose or frequency in it, "
+                    f"so it was moved, as written, to the patient's advice list: '{ml.text}'. Check that it "
+                    "is advice and not a medicine.",
+                )
+            )
     _review_flags(plan)
     state["entries"] = entries
     state["med_lines"] = med_lines

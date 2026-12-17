@@ -15,7 +15,7 @@ from . import reference
 from .find_meds import MedLine
 from .sections import Sections
 
-CONSUMED = {"medicine", "stop", "continue_previous", "taper_step", "nonmed", "negated"}
+CONSUMED = {"medicine", "stop", "continue_previous", "taper_step", "nonmed", "negated", "advice"}
 
 
 def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_generics: list[str]) -> dict:

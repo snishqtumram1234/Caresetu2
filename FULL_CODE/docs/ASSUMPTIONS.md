@@ -30,7 +30,7 @@ accounting alarms or Hindi fall-back flags. It is never silent.
 | From the summary | We write | Why it is safe |
 |---|---|---|
 | `x 5/7`, `x 2/52`, `x 3/12` | 5 days, 2 weeks, 3 months | standard notation (glossary), same quantity |
-| `T. Pan 40` | Pantoprazole 40 mg | the unit comes from the reference strength list of that brand |
+| `T. Pan 40` | Pantoprazole 40 mg | the unit comes from the reference strength list of that brand; a number that is not one of its strengths (`T. Pan 45`) is flagged for review |
 | `BD`, `1-0-1` | "twice a day", "दिन में 2 बार" | frequency code → count (glossary) |
 | `½ tab of 25 mg` | ½ tablet of 25 mg (12.5 mg) | arithmetic on the written numbers |
 | `12-0-6 U` (insulin) | 12 units before breakfast, 6 units before dinner | slot pattern → meals (glossary) |

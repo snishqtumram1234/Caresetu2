@@ -27,6 +27,8 @@ patient receives. **This is not medical advice.** All data in this project is sy
 |---|---|
 | A medicine field cannot be read (dose, frequency, duration, taper) | best rule-based value, plus a flag on that medicine for review |
 | A line in the medication section is not used | accounting alarm (`leftover_line`); the line is shown, nothing is guessed |
+| A line under the medicines heading has nothing of a medicine in it ('Drink plenty of water') | moved, as written, to the patient's advice list; flagged `advice_in_medicine_list`. Any drug name, a word close to one ('Metfromin'), a medicine word (tablet, syrup, insulin, antibiotic …), a dose, a frequency or a time slot keeps it a medicine line with an alarm |
+| A dose is a bare number ('T Pan 45') that is not a usual strength of that drug | the number is kept as written, the unit comes from the drug list as before, and it is flagged `unit_not_written` |
 | A drug is mentioned that has no label | accounting alarm (`unlabelled_drug`) |
 | A follow-up line has no date that can be read ('Review after 2 weeks', 'on 19/03', '31/02/2026') | shown to the patient as written under the visits; flagged `follow_up_no_date`; no date is invented |
 | The same medicine is listed twice | both lines kept; flagged `same_medicine_twice` (possible double dose) |
