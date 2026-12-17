@@ -120,7 +120,22 @@ python FULL_CODE/scripts/check_all.py
 `score_dev.py` scores the build / holdout / all dev subsets. `check_all.py` runs all 2,000 summaries and reports
 crashes, accounting alarms, copy share, foreign drug names and the Hindi checks (about 3 minutes).
 
-Build the team zip from the last commit (the same files a fresh `git clone` has):
+Before every submission, run all the checks with one command (about 11 minutes; `--quick` skips the tests and
+the 2,000-summary check and takes under a minute):
+```
+python FULL_CODE/scripts/pre_submit.py
+```
+It ends with **READY TO SUBMIT** (exit code 0) or **NOT READY** (exit code 1), listing every failed check:
+- lint;
+- tests;
+- the committed test file has one valid line per test id;
+- the code makes exactly the committed 300 lines again, with the optional translator switched off (as for
+  the judges); any difference is listed by summary id and field;
+- the official dev score is not below 1.0000, with 0 hard penalties;
+- all 2,000 summaries: no crash, alarm or Hindi failure;
+- no uncommitted changes, and the right folders at the top and in `.gitignore`.
+
+Then build the team zip from the last commit (the same files a fresh `git clone` has):
 ```
 python FULL_CODE/scripts/make_zip.py --out outputs/teamID_H2.zip
 ```

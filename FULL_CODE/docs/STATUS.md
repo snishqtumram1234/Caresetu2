@@ -271,6 +271,18 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.12 (2026-12-17): one pre-submission check command
+
+- `scripts/pre_submit.py` runs lint, tests, the committed test file, a fresh run of the 300 test lines compared
+  field by field with the committed file (translator switched off, as for the judges), the official dev score
+  (must stay >= 1.0000 with 0 penalties), check_all on 2,000, and git / zip layout. It ends with READY TO SUBMIT
+  (exit 0) or NOT READY (exit 1).
+- Proof it passes: all 7 checks passed at commit 8b47e77 (647 tests; 300 lines identical; dev 1.0000; 2,000
+  summaries with 0 crashes, alarms or Hindi failures), 10.7 min.
+- Proof it fails: a planted fault (metformin dose always '1000 mg') gave NOT READY with 3 failures: 47 test lines
+  with changed care_plan listed by id, dev 0.8612 with 34 penalised summaries, and the uncommitted file. The
+  fault was removed and the tree checked clean.
+
 ## v2.11 (2026-12-17): README brought up to date; model download proven
 
 - README: how to get the optional translator (NLLB-200 1.3B, CC-BY-NC 4.0, no account needed), that the
