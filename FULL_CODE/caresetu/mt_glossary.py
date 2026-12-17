@@ -78,6 +78,11 @@ GLOSSARY: dict[str, list[str]] = {
     r"ghee": ["घी"],
     r"butter": ["मक्खन"],
     r"milk": ["दूध"],
+    r"dal|daal": ["दाल"],
+    r"paneer": ["पनीर"],
+    r"curd|dahi": ["दही"],
+    r"eggs?": ["अंड"],
+    r"protein": ["प्रोटीन"],
     r"tea": ["चाय"],
     r"water": ["पानी", "जल"],
     r"fluids?|liquids?": ["तरल", "पानी", "द्रव"],
@@ -117,9 +122,44 @@ GLOSSARY: dict[str, list[str]] = {
     r"twice": ["दो बार", "2 बार"],
     r"thrice|three times": ["तीन बार", "3 बार"],
     r"once": ["एक बार", "1 बार", "बार"],
+    # which one: 'either leg' is one leg, never both
+    r"either": ["किसी", "एक"],
+    r"both": ["दोनों"],
 }
 
+# Whole Hindi words given to the translator as a hint, for words it is known to get wrong (second try only)
+HINTS: dict[str, str] = {
+    r"pus": "मवाद",
+    r"calf|calves": "पिंडली",
+    r"gums?": "मसूड़े",
+    r"jaundice": "पीलिया",
+    r"jaggery": "गुड़",
+    r"crutch(?:es)?": "बैसाखी",
+    r"stitch(?:es)?": "टांके",
+    r"private (?:area|parts)": "गुप्तांग",
+}
+_HINTS = [(re.compile(rf"\b(?:{k})\b", re.I), v) for k, v in HINTS.items()]
+
+
+def with_hints(en: str) -> str | None:
+    """`en` with hard words replaced by their Hindi (fed to the translator only), or None if it has none."""
+    out = en
+    for rx, hi in _HINTS:
+        out = rx.sub(hi, out)
+    return out if out != en else None
+
+
 _COMPILED = [(re.compile(rf"\b(?:{k})\b", re.I), v) for k, v in GLOSSARY.items()]
+
+
+def covered_words(en: str, hi: str) -> set[str]:
+    """English words (lower case) of glossary terms whose fixed Hindi is in `hi`: the Hindi is known right."""
+    out: set[str] = set()
+    for rx, stems in _COMPILED:
+        for m in rx.finditer(en):
+            if any(s in hi for s in stems):
+                out |= {w.lower() for w in re.findall(r"[A-Za-z]+", m.group(0))}
+    return out
 
 
 def missing_terms(en: str, hi: str) -> list[str]:

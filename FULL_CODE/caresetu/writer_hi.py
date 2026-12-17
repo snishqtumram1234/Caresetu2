@@ -9,6 +9,7 @@ A sentence the bank does not know is never dropped: it is kept in English inside
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date
 
@@ -17,7 +18,7 @@ from . import dates, extras, plain_en, reference
 from . import phrases_hi as P
 from .fields import to_float
 from .models import Medicine, Plan
-from .writer_en import hospital_name
+from .writer_en import emergency_phones, hospital_name
 
 # key(English) -> checked machine Hindi for the plan being written
 _MACHINE: ContextVar[dict | None] = ContextVar("machine_hi", default=None)
@@ -82,9 +83,24 @@ def timing_hi(m: Medicine) -> str | None:
     if m.timing is None:
         return None
     w = (m.timing_as_written or "").lower()
+    if m.timing == "at_time":
+        return clock_hi(w)
     if m.timing == "before_breakfast" and re.search(r"30 min|½ hr|half an hour", w):
         return P.HALF_HOUR_BEFORE_BREAKFAST
     return P.TIMING.get(m.timing)
+
+
+def clock_hi(w: str) -> str:
+    """'at 8 pm' -> 'रात 8 बजे', 'at 7:30 am' -> 'सुबह 7:30 बजे' (the numbers as written)."""
+    m = re.search(r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])", w)
+    if not m:
+        return w
+    h, mins, ap = int(m.group(1)), m.group(2), m.group(3)
+    if ap == "a":
+        part = "रात" if h == 12 or h < 4 else "सुबह"
+    else:
+        part = "दोपहर" if h == 12 or h < 4 else "शाम" if h < 8 else "रात"
+    return f"{part} {m.group(1)}{':' + mins if mins else ''} बजे"
 
 
 def duration_hi(m: Medicine) -> str | None:
@@ -105,7 +121,25 @@ def duration_hi(m: Medicine) -> str | None:
     return P.DUR_DAYS.format(n=n)
 
 
-def how_hi(m: Medicine) -> str:
+def sos_hi(ind: str | None, missing: list) -> str:
+    """When to take an SOS medicine. A reason with no known Hindi stays in English and is reported, never
+    dropped."""
+    if not ind:
+        return P.FREQ["SOS"]
+    k = ind.lower().strip()
+    k2 = re.sub(r"^(?:if|when|in case of)\s+", "for ", k)  # 'if vomiting' -> 'for vomiting'
+    hi = P.SOS_FOR.get(k) or P.SOS_FOR.get(k2)
+    if hi:
+        return f"सिर्फ़ {hi}"
+    hi = _known(P.key(ind))
+    if hi:
+        return f"सिर्फ़ {hi.rstrip('।.')}"
+    missing.append(ind)
+    return f"{P.FREQ['SOS']} ({P.FALLBACK}: {ind})"
+
+
+def how_hi(m: Medicine, missing: list | None = None) -> str:
+    missing = missing if missing is not None else []
     if m.taper:
         steps = []
         for s in m.taper:
@@ -130,8 +164,7 @@ def how_hi(m: Medicine) -> str:
         verb = P.SL_VERB if m.route == "SL" else P.VERB.get(m.dose_form or "", P.TAKE)
         if m.frequency_code:
             if m.is_sos:
-                ind = P.SOS_FOR.get((m.sos_indication_as_written or "").lower().strip())
-                when.append(f"सिर्फ़ {ind}" if ind else P.FREQ["SOS"])
+                when.append(sos_hi(m.sos_indication_as_written, missing))
             else:
                 when.append(P.FREQ[m.frequency_code])
     t = timing_hi(m)
@@ -147,7 +180,7 @@ def how_hi(m: Medicine) -> str:
 def max_hi(as_written: str) -> str:
     s = as_written.strip().strip("()")
     mm = re.search(
-        r"(?:max(?:imum)?|not more than|up to)\s*(\d+)\s*([a-z]+)\s*(?:/|per|in|a)\s*"
+        r"(?:max(?:imum)?|not more than|up to)\s*(\d+)\s*([a-z]+)\s*(?:/|per|in|a)\s*(?:a\s+|one\s+)?"
         r"(?:day|24 ?h(?:ours|rs)?)\b",
         s,
         re.I,
@@ -182,9 +215,13 @@ def medicine_block_hi(i: int, m: Medicine, missing: list | None = None) -> list[
     dose = dose_hi(m)
     if dose:
         head += f" {dose}"
-    out = [head, f"   - {how_hi(m)}"]
+    miss = missing if missing is not None else []
+    out = [head, f"   - {how_hi(m, miss)}"]
     if m.max_per_day:
-        out.append(f"   - {max_hi(m.max_per_day)}")
+        mx = max_hi(m.max_per_day)
+        if mx == P.MAX_OTHER.format(s=m.max_per_day.strip().strip("()")):  # limit kept in English: report it
+            miss.append(m.max_per_day.strip().strip("()"))
+        out.append(f"   - {mx}")
     out += [f"   - {extra_hi(e, missing if missing is not None else [])}" for e in m.extra_as_written]
     if m.taper_unclear:
         out.append(f"   - {P.TAPER_UNCLEAR}")
@@ -235,7 +272,7 @@ def continue_hi(as_written: str) -> str:
     return P.CONTINUE.format(what=" और ".join(hi))
 
 
-def stop_hi(s, take_generics: set[str]) -> list[str]:
+def stop_hi(s, take_generics: set[str], missing: list | None = None) -> list[str]:
     name = cp.stop_entry(s)
     if s.generic in take_generics and s.strength:
         base = name[: -len(s.strength)].strip() if name.endswith(s.strength) else name
@@ -245,8 +282,22 @@ def stop_hi(s, take_generics: set[str]) -> list[str]:
         line = P.STOP_LINE.format(name=name)
     out = [f"- {line}"]
     if s.reason:
-        r = P.STOP_REASONS.get(s.reason.lower().strip())
-        out.append(f"  {P.REASON}: {r}।" if r else f"  {P.REASON} ({P.FALLBACK}): {s.reason}.")
+        sw = re.match(
+            r"(?:switched|changed) (?:over )?to\s+(.+?)\.?$|replaced (?:by|with)\s+(.+?)\.?$",
+            s.reason.strip(),
+            re.I,
+        )
+        r = (
+            P.STOP_REASONS.get(s.reason.lower().strip())
+            or (P.SWITCHED.format(new=sw.group(1) or sw.group(2)) if sw else None)
+            or _known(P.key(s.reason))
+        )
+        if r:
+            out.append(f"  {P.REASON}: {r.rstrip('।.')}।")
+        else:
+            if missing is not None:
+                missing.append(s.reason)
+            out.append(f"  {P.REASON} ({P.FALLBACK}): {s.reason}.")
     return out
 
 
@@ -254,16 +305,32 @@ def do_not_hi(s) -> str:
     return "- " + P.DO_NOT_TAKE.format(name=cp.stop_entry(s))
 
 
-def follow_up_hi(f) -> str:
+def follow_up_hi(f, missing: list | None = None) -> str:
     where_en = plain_en.simplify(f.with_whom, extra=False) if f.with_whom else ""
     where = P.PLACES.get(where_en.lower(), where_en or "अस्पताल")
     text = f"- {f.date} ({long_date_hi(f.date)}): {where}।"
     if f.purpose:
         pe = plain_en.simplify(f.purpose, extra=False)
-        text += " " + P.PURPOSES_FU.get(pe.lower(), pe) + "।"
+        hi = P.PURPOSES_FU.get(pe.lower()) or _known(P.key(pe))
+        if not hi and missing is not None:
+            missing.append(pe)
+        text += " " + (hi.rstrip("।.") if hi else pe) + "।"
     if f.tests_to_bring:
-        tests = ", ".join(P.TESTS.get(t.lower().strip(), t) for t in f.tests_to_bring)
-        text += f" {P.BRING}: {tests} {P.REPORTS}।"
+        reports, things = [], []
+        for t in f.tests_to_bring:
+            t = t.strip()
+            if re.search(
+                r"\bfilms?\b|\bplates?\b", t, re.I
+            ):  # X-ray films are brought, they are not a report
+                things.append(re.sub(r"\bfilms?\b", "फ़िल्में", t, flags=re.I))
+                continue
+            fresh = re.match(r"(?:fresh|new|latest|recent)\s+", t, re.I)
+            t = t[fresh.end() :] if fresh else t
+            t = re.sub(r"\s+reports?$", "", t, flags=re.I)  # 'की रिपोर्ट' follows
+            name = P.TESTS.get(t.lower(), t)
+            reports.append(("नई " if fresh else "") + name)
+        parts = [", ".join(reports) + f" {P.REPORTS}"] if reports else []
+        text += f" {P.BRING}: " + ", ".join(parts + things) + "।"
     return gloss_hi(text)
 
 
@@ -290,13 +357,20 @@ def _section(title: str, items: list[str], missing: list) -> list[str]:
     return ["", title] + [f"- {advice_hi(x, missing)}" for x in items]
 
 
-def build(plan: Plan) -> tuple[str, list[str]]:
-    """-> (Hindi text, sentences the bank did not know)."""
+@contextmanager
+def machine_context(plan: Plan):
+    """Make the plan's checked machine Hindi visible to the writers (the text and the fridge sheet)."""
     token = _MACHINE.set({P.key(k): v for k, v in plan.machine_hi.items()})
     try:
-        return _build(plan)
+        yield
     finally:
         _MACHINE.reset(token)
+
+
+def build(plan: Plan) -> tuple[str, list[str]]:
+    """-> (Hindi text, sentences the bank did not know)."""
+    with machine_context(plan):
+        return _build(plan)
 
 
 def _build(plan: Plan) -> tuple[str, list[str]]:
@@ -337,7 +411,7 @@ def _build(plan: Plan) -> tuple[str, list[str]]:
         take = {m.generic for m in plan.medicines}
         lines += ["", P.STOP]
         for s in plan.stops:
-            lines += stop_hi(s, take)
+            lines += stop_hi(s, take, missing)
         lines += [do_not_hi(s) for s in plan.do_not_take]
 
     lines += _section(P.WARNING, plan.warning_signs, missing)
@@ -348,11 +422,17 @@ def _build(plan: Plan) -> tuple[str, list[str]]:
 
     if plan.follow_ups:
         lines += ["", P.VISITS]
-        lines += [follow_up_hi(f) for f in plan.follow_ups]
+        lines += [follow_up_hi(f, missing) for f in plan.follow_ups]
 
     lines += legend_hi("\n".join(lines))
     lines += [""]
-    lines.append(P.EMERGENCY.format(hosp=hosp) if hosp else P.EMERGENCY_GENERIC)
+    if hosp or hosp_en != "the hospital":
+        lines.append(P.EMERGENCY.format(hosp=hosp or hosp_en))
+    else:
+        lines.append(P.EMERGENCY_GENERIC)
+    phones = emergency_phones(plan)
+    if phones:
+        lines.append(f"इमरजेंसी फ़ोन: {', '.join(phones)}।")
     lines.append(P.UNCLEAR)
     lines.append(P.SHOW)
     return "\n".join(lines), missing

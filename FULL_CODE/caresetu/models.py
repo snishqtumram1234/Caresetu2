@@ -98,6 +98,7 @@ class Plan:
     pending_results: list[str] = field(default_factory=list)  # tests not ready at discharge, as written
     machine_hi: dict[str, str] = field(default_factory=dict)  # English line -> checked machine Hindi (mt_hi)
     emergency_line: str | None = None
+    hospital: str | None = None  # hospital name from the summary's first lines, used when the footer has none
     flags: list[Flag] = field(default_factory=list)
 
 

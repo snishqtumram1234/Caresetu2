@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import traceback
 from datetime import datetime
 
@@ -19,6 +20,17 @@ from .writer_en import write_en
 from .writer_hi import build as build_hi
 from .writer_hi import diag_text, write_hi
 
+_HOSP_RE = re.compile(r"\b(?:hospital|medical college|nursing home|clinic|institute|medical centre)\b", re.I)
+
+
+def _hospital(header: list) -> str | None:
+    """The hospital's name from the first header lines ('SHREE SAI MULTISPECIALITY HOSPITAL, NASHIK')."""
+    for ln in header[:3]:
+        s = ln.text.strip()
+        if _HOSP_RE.search(s) and not re.search(r"\d|:", s) and len(s) <= 80:
+            return s.title() if s.isupper() else s
+    return None
+
 
 def _parse(text: str, plan: Plan, state: dict) -> dict:
     """Fill `plan` in place (normalised text and sections go into `state`); return the accounting report."""
@@ -31,6 +43,7 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     hf = header_fields(sec.header)
     plan.patient_name, plan.age, plan.sex = hf["name"], hf["age"], hf["sex"]
     plan.doa, plan.dod, plan.department = hf["doa"], hf["dod"], hf["department"]
+    plan.hospital = _hospital(sec.header)
     plan.diagnosis = [ln.text.strip(" -•*") for ln in sec.get("diagnosis")]
     alarms = []
     if "medications" not in sec.headings and "medications" not in filled:  # else the model flag says it

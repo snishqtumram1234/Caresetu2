@@ -17,6 +17,9 @@ from .sheet_notes import find_pending
 _WEEKDAY = r"\((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\)"
 _BRING_RE = re.compile(r"[;.,]?\s*(?:Please\s+bring|bring(?:\s+reports)?|Bring)\s*:\s*(.+?)\.?\s*$", re.I)
 _WITH_REPORTS_RE = re.compile(r"^(Review with reports)\s+with\s+(.+)$", re.I)
+_BRING_TAIL_RE = re.compile(
+    r"^(.*?)\s*(?:[-;,]\s*)?\b(?:please\s+)?bring\s+(?:the\s+|your\s+)?(.+?)\.?$", re.I
+)
 _POD_RE = re.compile(r"\s*\((?:POD|post-op day)\s*\d+\)", re.I)
 
 
@@ -65,17 +68,22 @@ def parse_follow_up(text: str) -> list[FollowUp]:
     after = body[date_span[1] :] if date_span else ""
     after = re.sub(r"^\s*" + _WEEKDAY, "", after)
     after = _POD_RE.sub("", after).strip(" .;")
-    before = re.sub(r"\s*\bon\s*$", "", before.strip())
+    before = re.sub(r"\s*\b(?:on|from|starting(?:\s+from)?)\s*$", "", before.strip())
     with_whom, purpose = None, None
     if " - " in before:  # '<purpose> - <OPD> on <date>'
         purpose, with_whom = [x.strip() for x in before.rsplit(" - ", 1)]
-    elif after.startswith("-"):  # '<OPD> on <date> - <purpose>[ with <tests>]'
-        with_whom, purpose = before.strip(), after.lstrip("- ").strip()
+    elif after.startswith(
+        ("-", ",")
+    ):  # '<OPD> on <date> - <purpose>[ with <tests>]', '<OPD> from <date>, daily'
+        with_whom, purpose = before.strip(), after.lstrip("-, ").strip()
         m5 = re.match(r"^(.*\S)\s+with\s+(.+)$", purpose)
         if m5 and not re.search(r"\breview$", m5.group(1), re.I) and not tests:  # "Review with HPE report"
             purpose, tests = m5.group(1).strip(), _tests(m5.group(2))
     elif re.match(r"for\s+\S", after, re.I):  # '<OPD> on <date> for <purpose>'
         with_whom, purpose = before.strip(), re.sub(r"^for\s+", "", after, flags=re.I).strip()
+    elif re.match(r"with\s+\S", after, re.I) and before.strip():  # '<OPD> on <date> with <reports>'
+        with_whom = before.strip()
+        tests = tests or _tests(re.sub(r"^with\s+", "", after, flags=re.I))
     else:
         m2 = re.search(r"\s+in\s+(.+)$", before)  # '<purpose> in <OPD> on <date>'
         if m2:
@@ -91,6 +99,9 @@ def parse_follow_up(text: str) -> list[FollowUp]:
         if m4:
             purpose = m4.group(1)
             tests = tests or _tests(m4.group(2))
+        m6 = _BRING_TAIL_RE.match(purpose)
+        if m6 and not tests:  # 'stitch removal - bring X-ray films', 'bring FBS and PPBS reports'
+            purpose, tests = m6.group(1).strip() or None, _tests(m6.group(2))
     for fu in out:
         fu.with_whom = with_whom or None
         fu.purpose = purpose or None

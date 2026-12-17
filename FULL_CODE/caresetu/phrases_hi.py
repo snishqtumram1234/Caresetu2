@@ -85,6 +85,14 @@ SLOT_MEALS = ["नाश्ते से पहले", "दोपहर के 
 SOS_FOR = {
     "for breathlessness / wheeze": "सांस फूलने या सीटी जैसी आवाज़ आने पर",
     "for wheeze or breathlessness": "सांस फूलने या सीटी जैसी आवाज़ आने पर",
+    "for wheeze": "सांस में सीटी जैसी आवाज़ आने पर",
+    "for breathlessness": "सांस फूलने पर",
+    "for vomiting": "उल्टी होने पर",
+    "for nausea": "जी मिचलाने पर",
+    "for headache": "सिर दर्द होने पर",
+    "for cough": "खांसी होने पर",
+    "for constipation": "कब्ज़ होने पर",
+    "for acidity": "एसिडिटी (पेट में जलन) होने पर",
     "for chest pain": "सीने में दर्द होने पर",
     "for fever": "बुखार होने पर",
     "for fever / pain": "बुखार या दर्द होने पर",
@@ -193,6 +201,7 @@ PURPOSES = {  # drug_reference plain_language_purpose -> Hindi
 
 PURPOSES = {k.lower(): v for k, v in PURPOSES.items()}  # lookup is by lower-case purpose
 
+SWITCHED = "इसकी जगह अब {new} दी गई है"
 STOP_REASONS = {
     "gdm - not needed after delivery": "गर्भावस्था की डायबिटीज़ के लिए थी; प्रसव के बाद ज़रूरत नहीं",
     "not required post delivery": "प्रसव के बाद इसकी ज़रूरत नहीं",
@@ -559,6 +568,18 @@ DIAG_RULES: list[tuple[str, object]] = [
         lambda m: f"{_side(m)} घुटने का घिसना (ऑस्टियोआर्थराइटिस), ग्रेड {m.group(2)}",
     ),
     (r"s/p (Left|Right) TKR \(" + DATE + r"\)", lambda m: f"{_side(m)} घुटने का जोड़ बदला गया ({m.group(2)})"),
+    (
+        r"(?:Status post|s/p) (left|right) (?:total knee replacement|TKR) \((?:done on )?" + DATE + r"\)",
+        lambda m: f"{_side(m)} घुटने का जोड़ बदला गया ({m.group(2)})",
+    ),
+    (
+        r"(?:(Severe|Moderate|Mild) )?(?:primary )?osteoarthritis (?:of )?(?:the )?(left|right) knee",
+        lambda m: (
+            f"{_side(m, 2)} घुटने का "
+            f"{ {'severe': 'गंभीर ', 'moderate': 'मध्यम ', 'mild': 'हल्का '}.get((m.group(1) or '').lower(), '') }"
+            "घिसना (ऑस्टियोआर्थराइटिस)"
+        ),
+    ),
     (
         r"Intertrochanteric fracture (left|right) femur",
         lambda m: f"{_side(m, fem=True)} जाँघ की हड्डी कूल्हे के पास टूटना",

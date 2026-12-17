@@ -20,7 +20,8 @@
   <section class="redbox">
     <h2>⚠ {{ ui.warning }}</h2>
     <ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-    <div class="phone">{{ ui.phone }}</div>
+    {% if phones %}<div class="phone">☎ {{ ui.emergency_phone }}: <strong>{{ phones|join(", ") }}</strong></div>
+    {% else %}<div class="phone">{{ ui.phone }}</div>{% endif %}
   </section>
 
   <section>

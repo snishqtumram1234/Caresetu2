@@ -36,6 +36,7 @@ UI = {
     "en": {
         "title": "My medicines - fridge sheet",
         "warning": "GO TO HOSPITAL IMMEDIATELY IF",
+        "emergency_phone": "Emergency phone",
         "medicines": "My medicines",
         "medicine": "Medicine",
         "how_much": "How much",
@@ -68,6 +69,7 @@ UI = {
     "hi": {
         "title": "मेरी दवाइयाँ - फ़्रिज पर लगाने वाली शीट",
         "warning": "इनमें से कुछ भी हो तो तुरंत अस्पताल जाएँ",
+        "emergency_phone": "इमरजेंसी फ़ोन",
         "medicines": "मेरी दवाइयाँ",
         "medicine": "दवा",
         "how_much": "कितनी",
@@ -238,6 +240,11 @@ def slot_header(rows: list[MedRow], lang: str) -> list[str]:
 
 
 def sheet_model(res: Result, lang: str) -> dict:
+    with writer_hi.machine_context(res.plan):  # the checked machine Hindi is on the sheet too
+        return _sheet_model(res, lang)
+
+
+def _sheet_model(res: Result, lang: str) -> dict:
     plan = res.plan
     missing: list = []
     if lang == "hi":
@@ -283,6 +290,7 @@ def sheet_model(res: Result, lang: str) -> dict:
         "dod": plan.dod or "",
         "hospital": writer_en.hospital_name(plan),
         "warnings": warnings,
+        "phones": writer_en.emergency_phones(plan),
         "rows": rows,
         "slot_header": slot_header(rows, lang),
         "stops": stops,

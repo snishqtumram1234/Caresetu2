@@ -288,6 +288,20 @@ def build_medicine(ml: MedLine) -> Medicine:
     )
 
 
+def _last_bracket(s: str) -> str | None:
+    """The text inside the bracket that closes the line, nested brackets kept; None if the line does not end
+    with ')' or the brackets do not balance."""
+    s = s.rstrip()
+    if not s.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(s) - 1, -1, -1):
+        depth += {")": 1, "(": -1}.get(s[i], 0)
+        if depth == 0:
+            return s[i + 1 : -1]
+    return None
+
+
 def build_stop(ml: MedLine) -> StopItem:
     body = ml.text
     nw = name_as_written(body)
@@ -296,13 +310,23 @@ def build_stop(ml: MedLine) -> StopItem:
     if m and m.group(1):
         strength = m.group(1)
     reason = None
-    rm = re.search(r"\((.*)\)\s*$", body)
+    rm = _last_bracket(
+        body
+    )  # 'Insulin (Human) (not needed after delivery)', '(not suitable in weak heart (low EF))'
     if rm:
-        reason = rm.group(1).strip()
+        reason = rm.strip()
     elif m:  # 'STOP Tab. X 400 mg - reason' / 'STOP Tab. X 400 mg: reason'
         rd = re.match(r"\s*(?:-|:|–)\s*(.+?)\s*$", body[m.end() :])
         if rd and re.search(r"[a-z]{3}", rd.group(1)):
             reason = rd.group(1)
+    if reason:  # '- stopped, BP is controlled with Telma alone' -> the reason is what follows the stop word
+        reason = re.sub(
+            r"^(?:stop(?:ped)?|discontinued?|withdrawn)\b\s*(?:[,;:-]\s*|(?:as|because|since)\s+)",
+            "",
+            reason,
+            flags=re.I,
+        )
+        reason = reason.strip() or None
     return StopItem(
         generic=ml.generic or "",
         name_as_written=nw,

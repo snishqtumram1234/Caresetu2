@@ -51,7 +51,18 @@ SPLIT_INSULIN_RE = re.compile(r"(?<![\d.])(\d+(?:\s*-\s*\d+){2,3})\s*(U|units?|I
 BRACKET_RE = re.compile(r"\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
 
 FREQ_CODE_RE = re.compile(r"\b(OD|BD|TDS|TID|QID|QDS|HS)\b", re.I)  # any case: 'bd', 'Bd'
-SOS_RE = re.compile(r"\bSOS\b|\bPRN\b|\b(?:only )?(?:if|when|as) (?:needed|required)\b", re.I)
+SOS_RE = re.compile(
+    r"\bSOS\b|\bPRN\b|\b(?:only )?(?:if|when|as) (?:needed|required)\b"
+    # 'only if vomiting'
+    r"|\bonly (?:if|when|in case of) (?:there is |you have )?(?!needed|required)(?=[a-z])",
+    re.I,
+)
+# 'only if vomiting' -> 'if vomiting' (the reason to take an SOS medicine when it is not written as 'for X')
+SOS_IF_RE = re.compile(
+    r"\bonly ((?:if|when|in case of) (?!needed|required)[A-Za-z][A-Za-z /]*?)"
+    r"(?=\s*(?:\(|;|,|$|\bmax|\bnot more))",
+    re.I,
+)
 WEEKLY_RE = re.compile(r"once (?:a )?week(?:ly)?|\bweekly\b|\b1\s*/\s*week\b|once every week", re.I)
 NARRATIVE_FREQ = [
     (re.compile(r"\bfour times\b|\b4 times\b", re.I), "QID"),
@@ -60,9 +71,13 @@ NARRATIVE_FREQ = [
     (re.compile(r"\bonce (?:daily|a day)\b[^;,()]*?\bat bedtime\b", re.I), "HS"),
     (re.compile(r"\bonce (?:daily|a day)\b|\bdaily\b", re.I), "OD"),
     (re.compile(r"\bat bedtime\b", re.I), "HS"),
+    # one time of day and nothing else: 'once in the morning', 'early morning', 'every morning'
+    (re.compile(r"\bonce (?:in the (?:morning|evening)|at night)\b|\b(?:early|every) morning\b", re.I), "OD"),
 ]
 NARRATIVE_SLOTS = [
     (re.compile(r"\bonce (?:daily|a day) in the morning\b", re.I), "1-0-0"),
+    (re.compile(r"\bonce in the morning\b|\b(?:early|every) morning\b", re.I), "1-0-0"),
+    (re.compile(r"\bonce at night\b", re.I), "0-0-1"),
     (re.compile(r"\bonce (?:daily|a day) at night\b", re.I), "0-0-1"),
     (re.compile(r"\bonce (?:daily|a day) in the afternoon\b|\bonce daily at noon\b", re.I), "0-1-0"),
 ]
@@ -85,6 +100,7 @@ TIMING_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"after breakfast", re.I), "after_breakfast"),
     (re.compile(r"with (?:dinner|(?:the )?evening meal)", re.I), "with_evening_meal"),
     (re.compile(r"at 10 ?(?:PM|pm|p\.m\.)(?: daily)?", re.I), "at_10pm"),
+    (re.compile(r"\bat (?:1[0-2]|0?[1-9])(?:[:.][0-5]\d)? ?(?:am|pm|a\.m\.|p\.m\.)", re.I), "at_time"),
     (re.compile(r"after food|after meals|\bPC\b", re.I), "after_food"),
     (re.compile(r"before food|\bAC\b", re.I), "before_food"),
 ]
@@ -510,6 +526,10 @@ def parse_list_line(rest: str, generic: str, name_part: str = "") -> Parsed:
         m = SOS_FOR_RE.search(main[SOS_RE.search(main).end() :] if SOS_RE.search(main) else main)
         if m:
             p.sos_indication_as_written = "for " + m.group(1).strip()
+        else:
+            m = SOS_IF_RE.search(main)
+            if m:
+                p.sos_indication_as_written = m.group(1).strip()
         p.duration_type = "none"
     else:
         p.duration_type, p.duration_days, p.duration_as_written = duration(main)

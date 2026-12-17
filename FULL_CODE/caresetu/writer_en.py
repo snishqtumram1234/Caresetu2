@@ -48,9 +48,20 @@ def long_date(iso: str) -> str:
     return f"{DAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
+_PHONE_RE = re.compile(r"(?<![\d/.])(?:\+?\d[\d -]{5,}\d|1\d\d)(?![\d/.%])")
+
+
+def emergency_phones(plan: Plan) -> list[str]:
+    """Phone numbers written in the summary's emergency line ('call 108', 'contact 0253-2224455')."""
+    line = re.sub(r"\(24\s*(?:x\s*7|hours?|hrs?)\)|24\s*x\s*7", "", plan.emergency_line or "", flags=re.I)
+    return [p.strip() for p in _PHONE_RE.findall(line)]
+
+
 def hospital_name(plan: Plan) -> str:
     m = re.search(r"\b((?:[A-Z][a-z]+ )+(?:District |General |Civil )?Hospital)\b", plan.emergency_line or "")
-    return m.group(1) if m else "the hospital"
+    if m:
+        return m.group(1)
+    return plan.hospital or "the hospital"
 
 
 def max_line(as_written: str) -> str:
@@ -58,7 +69,7 @@ def max_line(as_written: str) -> str:
     s = as_written.strip().strip("()")
     m = re.search(
         r"(?:max(?:imum)?|not more than|up to)\s*(\d+)\s*([a-z]+)\s*"
-        r"(?:/|per|in|a)\s*(?:day|24 ?h(?:ours|rs)?)\b",
+        r"(?:/|per|in|a)\s*(?:a\s+|one\s+)?(?:day|24 ?h(?:ours|rs)?)\b",
         s,
         re.I,
     )
@@ -141,8 +152,11 @@ def follow_up_line(f) -> str:
     if f.purpose:
         text += f" {plain_en.sentence(f.purpose)}"
     if f.tests_to_bring:
-        tests = ", ".join(plain_en.expand_abbreviations(t) for t in f.tests_to_bring)
-        text += f" Bring with you: {tests} report(s)."
+        tests = [plain_en.expand_abbreviations(t) for t in f.tests_to_bring]
+        if all(re.search(r"\breports?$|\bfilms?\b|\bplates?\b|\bchart\b", t, re.I) for t in tests):
+            text += f" Bring with you: {', '.join(tests)}."  # already says what to bring ('X-ray films')
+        else:
+            text += f" Bring with you: {', '.join(tests)} report(s)."
     return text
 
 
@@ -216,6 +230,9 @@ def write_en(plan: Plan) -> str:
         lines.append(f"In an emergency, go to the Casualty of {hosp} (open day and night).")
     else:
         lines.append("In an emergency, go to the hospital Casualty at once.")
+    phones = emergency_phones(plan)
+    if phones:
+        lines.append(f"Emergency phone: {', '.join(phones)}.")
     lines.append("If anything here is unclear, ask your doctor or nurse before changing any medicine.")
     lines.append(
         "This plan was made from your discharge summary. Please show it to your doctor at every visit."

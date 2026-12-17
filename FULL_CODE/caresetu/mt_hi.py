@@ -26,7 +26,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import config
-from .mt_glossary import missing_terms
+from .mt_glossary import covered_words, missing_terms, with_hints
 
 SRC, TGT = "eng_Latn", "hin_Deva"
 MIN_RECALL = 0.8  # share of the English content words that must come back from the Hindi
@@ -105,7 +105,23 @@ _SAME = {  # spelling and near-synonyms the back-translation may use
     "write": "write",
     "note": "write",
     "record": "write",
+    "daily": "day",
+    "everyday": "day",
+    "inside": "indoor",
+    "indoors": "indoor",
+    "house": "indoor",
+    "home": "indoor",
+    "common": "normal",
+    "regular": "normal",
+    "usual": "normal",
+    "alone": "only",
+    "just": "only",
+    "solely": "only",
 }
+N_BEST = 4  # translations tried per line; the first that passes every check is used
+# Hindi says 'until X' as 'जब तक X नहीं': that नहीं is not a negation of the instruction
+_UNTIL_EN = re.compile(r"\b(?:until|till)\b", re.I)
+_UNTIL_HI = re.compile(r"जब तक[^,;।]*?नहीं")
 
 
 def model_dir() -> Path:
@@ -132,12 +148,21 @@ def available() -> bool:
 
 
 def _run(sentences: list[str], src: str, tgt: str) -> list[str]:
+    return [h[0] for h in _run_n(sentences, src, tgt, 1)]
+
+
+def _run_n(sentences: list[str], src: str, tgt: str, n: int) -> list[list[str]]:
+    """The n best translations of each sentence, best first, without repeats."""
     tr, sp = _engine()
     toks = [[src] + sp.encode(s, out_type=str) + ["</s>"] for s in sentences]
     out = tr.translate_batch(
-        toks, target_prefix=[[tgt]] * len(sentences), beam_size=4, max_decoding_length=256
+        toks,
+        target_prefix=[[tgt]] * len(sentences),
+        beam_size=max(4, n),
+        num_hypotheses=n,
+        max_decoding_length=256,
     )
-    return [sp.decode(o.hypotheses[0][1:]).strip() for o in out]
+    return [list(dict.fromkeys(sp.decode(h[1:]).strip() for h in o.hypotheses)) for o in out]
 
 
 def _norm(w: str) -> str:
@@ -155,15 +180,28 @@ def _content(s: str) -> set[str]:
     return {_norm(w) for w in _WORD_RE.findall(s) if w.lower() not in _STOP and len(w) > 1}
 
 
-def recall(en: str, back: str) -> float:
+def recall(en: str, back: str, hi: str = "") -> float:
+    """Share of the English content words that come back. A glossary word whose fixed Hindi is in `hi` counts
+    as back: its Hindi is known right, whatever word the back-translation picks (दाल -> 'cereals')."""
+    known = {_norm(w) for w in covered_words(en, hi)} if hi else set()
     want = _content(en)
     if not want:
         return 1.0
-    return len(want & _content(back)) / len(want)
+    return len(want & (_content(back) | known)) / len(want)
 
 
 def problem(en: str, hi: str, back: str) -> str | None:
     """Why this machine Hindi must not be used (None if it passes every check)."""
+    p = quick_problem(en, hi)
+    if p:
+        return p
+    if recall(en, back, hi) < MIN_RECALL:
+        return "meaning"
+    return None
+
+
+def quick_problem(en: str, hi: str) -> str | None:
+    """The checks that need no back-translation: numbers, script, negation, glossary."""
     if sorted(_NUM_RE.findall(en)) != sorted(_NUM_RE.findall(hi.translate(_DEVA_DIGITS))):
         return "numbers"
     letters = [c for c in hi if c.isalpha()]
@@ -176,12 +214,11 @@ def problem(en: str, hi: str, back: str) -> str | None:
             core = tok.strip(".,;:()।")
             if re.search(r"[ऀ-ॿ]", core) or core not in en_words:
                 return "script"
-    if bool(_NEG_EN.search(en)) != bool(_NEG_HI.search(hi)):
+    hi_neg = _UNTIL_HI.sub("जब तक", hi) if _UNTIL_EN.search(en) else hi
+    if bool(_NEG_EN.search(en)) != bool(_NEG_HI.search(hi_neg)):
         return "negation"
     if missing_terms(en, hi):
         return "glossary"
-    if recall(en, back) < MIN_RECALL:
-        return "meaning"
     return None
 
 
@@ -194,10 +231,27 @@ def translate(sentences: list[str]) -> dict[str, str]:
         return {}
     todo = [s for s in dict.fromkeys(sentences) if s not in _CACHE]
     if todo:
-        his = _run(todo, SRC, TGT)
-        backs = _run(his, TGT, SRC)
-        for en, hi, back in zip(todo, his, backs, strict=True):
-            _CACHE[en] = None if problem(en, hi, back) else hi.rstrip("।. ")
+        cands = dict(zip(todo, _run_n(todo, SRC, TGT, N_BEST), strict=True))
+        # a second try with hints, for lines whose hard words the translator is known to get wrong
+        hinted = {en: h for en in todo if (h := with_hints(en))}
+        if hinted:
+            for en, hs in zip(hinted, _run_n(list(hinted.values()), SRC, TGT, N_BEST), strict=True):
+                cands[en] = cands[en] + [h for h in hs if h not in cands[en]]
+        for en in todo:
+            _CACHE[en] = None
+        # try candidates in order (the best plain translation first); back-translate only those that pass the
+        # quick checks, one batch per round
+        for rnd in range(max(len(hs) for hs in cands.values())):
+            pairs = [
+                (en, hs[rnd])
+                for en, hs in cands.items()
+                if _CACHE[en] is None and rnd < len(hs) and not quick_problem(en, hs[rnd])
+            ]
+            if not pairs:
+                continue
+            for (en, hi), back in zip(pairs, _run([hi for _, hi in pairs], TGT, SRC), strict=True):
+                if recall(en, back, hi) >= MIN_RECALL:
+                    _CACHE[en] = hi.rstrip("।. ")
     return {s: _CACHE[s] for s in sentences if _CACHE.get(s)}
 
 

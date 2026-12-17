@@ -50,12 +50,43 @@ def test_good_line_passes():
         ("Pain in the calf", "बछड़े में दर्द", "Pain in the calf", "glossary"),
         # breathe out -> breathe in
         ("Breathe out slowly", "धीरे-धीरे सांस लें", "Breathe slowly", "glossary"),
-        # meaning lost in the back-translation
-        ("Use a walker or crutches", "एक वॉकर या बैसाखी का उपयोग करें", "use a walker or chicken", "meaning"),
+        # meaning lost: 'raised' is gone from the Hindi, and so from the back-translation
+        ("Keep the leg raised on a pillow", "पैर को तकिए पर रखें", "Keep the leg on the pillow", "meaning"),
+        # the "not" in 'जब तक ... नहीं' (Hindi for 'until') is allowed, but the main "not" must still be there
+        (
+            "Do not bathe until stitches are removed",
+            "जब तक टांके नहीं हटा दिए जाते तब तक स्नान करें",
+            "Bathe until the stitches are removed",
+            "negation",
+        ),
+        # 'either leg' made into 'both legs'
+        ("Pain in either leg", "दोनों पैरों में दर्द", "Pain in both legs", "glossary"),
     ],
 )
 def test_bad_machine_hindi_is_refused(en, hi, back, why):
     assert mt_hi.problem(en, hi, back) == why
+
+
+@pytest.mark.parametrize(
+    "en,hi,back",
+    [
+        # correct Hindi whose back-translation picks a wrong English word: बैसाखी is crutches, दाल is dal
+        ("Use a walker or crutches", "एक वॉकर या बैसाखी का उपयोग करें", "use a walker or chicken"),
+        (
+            "Normal food with more protein (dal, eggs, milk, paneer)",
+            "अधिक प्रोटीन वाला सामान्य भोजन (दाल, अंडे, दूध, पनीर)",
+            "Common foods high in protein (cereals, eggs, milk, cheese)",
+        ),
+        # Hindi says 'until X' as 'जब तक X नहीं'
+        (
+            "Bathe below the waist only until stitches are removed",
+            "केवल तब तक कमर के नीचे स्नान करें जब तक टांके नहीं हटा दिए जाते",
+            "Only bathe below the waist until the stitches are removed.",
+        ),
+    ],
+)
+def test_right_hindi_is_not_refused(en, hi, back):
+    assert mt_hi.problem(en, hi, back) is None
 
 
 def test_glossary_needs_the_fixed_hindi_word():

@@ -271,6 +271,44 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.10 (2026-12-17): fixes from a second hand-written summary (orthopaedics, no 'Advice' heading)
+
+Found with audit/my_test_summary_2.txt (a knee replacement; not in the pack). Each fix is general, with tests in
+`tests/test_summary2_fixes.py`; no answer-key values or summary IDs in the code.
+- Sections: 'Wound care:', 'Exercise:', 'Diet:' at column 0 with no 'Advice' heading above them now start the
+  advice section (before, these lines fell into the stop block and the line model had to guess). 'Operation
+  notes' is a known heading.
+- Follow-ups: '<OPD> from <date>, daily for 2 weeks' and '<OPD> on <date> with <report>' no longer swap who and
+  why; '- bring X-ray films' at the end of a purpose becomes a thing to bring.
+- Stops: 'Tab. X - stopped, <reason>' keeps the reason, not the word 'stopped'. The reason in brackets is now the
+  bracket that closes the line, nested brackets kept: the pack's 'Insulin Regular (Human) (not required post
+  delivery)' used to give the reason 'Human) (not required post delivery' (17 pack summaries, text only; stop
+  reasons are not scored).
+- Medicines: 'only if vomiting' is SOS with its reason; 'once in the morning', 'early morning', 'every morning',
+  'once at night' are once a day; a clock time ('at 8 pm') is kept as the timing in both languages (it was
+  dropped). 'maximum 2 tablets in a day' is read as a daily limit in both languages.
+- 'to continue' with no end is NOT read as lifelong: the pack never writes it alone, so it stays flagged.
+- Hindi that used to stay in English without being reported is now translated or reported: stop reasons ('switched
+  to / replaced by X' has a fixed Hindi; 21 pack texts), the SOS reason (it was silently dropped from the Hindi;
+  new phrases for wheeze, vomiting, nausea, cough...), the daily limit, and follow-up purposes.
+- The fridge sheet now uses the checked machine Hindi too (since v2.8 it showed those lines in English).
+- Header: the hospital's name is read from the first lines when the footer does not name it; a phone number in
+  the emergency line ('call 108', 'contact 0253-2224455') is printed on both texts and on the fridge sheet.
+- Diagnosis rules: osteoarthritis of the left/right knee (with severity), 'Status post total knee replacement'.
+- Offline translator: tries its 4 best translations (the first that passes every check is used; back-translation
+  only for those that pass the quick checks), and a second try with the Hindi word as a hint for words it is known
+  to get wrong (pus -> मवाद, calf -> पिंडली...). A glossary word whose fixed Hindi is in the line counts as kept
+  even if the back-translation picks another English word. 'जब तक ... नहीं' (Hindi for 'until') is not a negation.
+  New checks: 'either' must not become 'both' (दोनों), dal / paneer / eggs / protein have fixed Hindi.
+- One gate test changed: "Use a walker or crutches" -> "एक वॉकर या बैसाखी का उपयोग करें" was listed as bad
+  Hindi; it is correct (बैसाखी = crutches; only the back-translation said 'chicken'). It moved to a new list of
+  right Hindi that must pass, and the 'meaning' check got a real case ('raised' dropped) plus two new bad cases.
+- Proof: 647 tests pass; ruff clean; dev PRIMARY 1.0000, all penalties 0; 0 pack summaries split differently;
+  38 pack texts changed, all of them the stop-reason fixes above (17 plans: the reason only); 3 of the 300 test
+  lines changed (text only, every care_plan identical); check_all 0 crashes, 0 alarms, Hindi texts with English
+  lines 0. On summary 2: 2 review items left (2 lines the translator gets wrong, kept in English and reported;
+  Telma's 'to continue'), from 7 flags plus the line-model notice.
+
 ## v2.9 (2026-12-17): headings written in other words are read by the rules
 
 - `caresetu/sections.py`: a heading may now be written in other words, with or without a ':' after it:

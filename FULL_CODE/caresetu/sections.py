@@ -36,7 +36,14 @@ HEADINGS: dict[str, list[str]] = {
     "diagnosis": ["diagnosis", "final diagnosis", "dx"],
     "history": ["brief history", "history", "h/o", "presenting complaints & history"],
     "course": ["hospital course", "course in hospital", "course", "course in the hospital"],
-    "procedure": ["procedure", "procedure(s) done", "operative procedure", "operative notes"],
+    "procedure": [
+        "procedure",
+        "procedure(s) done",
+        "operative procedure",
+        "operative notes",
+        "operation notes",
+        "operation details",
+    ],
     "investigations": ["key investigations", "investigations", "ix", "relevant investigations"],
     "condition": [
         "condition at discharge",
@@ -189,6 +196,14 @@ def split_sections(text: str) -> Sections:
             if rest:
                 sec.parts[current].append(Line(no, rest))
             continue
+        if current != "advice" and not raw.startswith(" "):
+            m = _SUB_RE.match(raw)
+            if (
+                m and m.group(1).strip().lower() in _SUB_TO_KEY
+            ):  # 'Wound care:' with no 'Advice' heading above it
+                current = "advice"
+                sec.headings.setdefault("advice", Line(no, raw))
+                sec.parts.setdefault("advice", [])
         if current == "header":
             sec.header.append(Line(no, raw))
             continue

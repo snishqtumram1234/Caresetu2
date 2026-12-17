@@ -140,6 +140,8 @@ def timing_string(m: Medicine) -> str | None:
     w = (m.timing_as_written or "").lower()
     if m.timing == "before_breakfast" and re.search(r"30 min|½ hr|half an hour", w):
         words = "half an hour before breakfast"
+    if m.timing == "at_time":  # a clock time, as written: 'at 8 pm'
+        words = re.sub(r"\s+", " ", w.replace("p.m.", "pm").replace("a.m.", "am"))
     return words
 
 
@@ -192,7 +194,13 @@ def how_to_take(m: Medicine) -> str:
         if m.frequency_code:
             out += " " + FREQ_WORDS[m.frequency_code]
             if m.is_sos and m.sos_indication_as_written:
-                out += " " + m.sos_indication_as_written
+                ind = m.sos_indication_as_written
+                if re.match(
+                    r"(?:if|when|in case of)\b", ind, re.I
+                ):  # 'only if vomiting', not 'only when needed if'
+                    out = out[: -len(FREQ_WORDS[m.frequency_code])] + "only " + ind
+                else:
+                    out += " " + ind
     t = timing_string(m)
     if t and not m.slot_doses:
         out += f", {t}"
