@@ -220,9 +220,10 @@ def write_en(plan: Plan) -> str:
     lines += section("WOUND CARE", plan.wound_care)
     lines += section("OTHER ADVICE", plan.other_advice)
 
-    if plan.follow_ups:
+    if plan.follow_ups or plan.follow_up_notes:
         lines += ["", "YOUR NEXT HOSPITAL VISITS"]
         lines += [follow_up_line(f) for f in plan.follow_ups]
+        lines += [f"- {plain_en.sentence(x)}" for x in plan.follow_up_notes]  # no date given: as written
 
     lines += legend("\n".join(lines))
     lines += [""]

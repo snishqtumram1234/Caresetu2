@@ -10,7 +10,7 @@ from datetime import datetime
 from . import config, extras, fields, linefill, mt_hi, reference
 from .accounting import account
 from .advice import fill_advice
-from .care_plan import build_line
+from .care_plan import build_line, title_generic
 from .find_meds import build_medicine, build_stop, classify
 from .models import Flag, Plan, Result
 from .normalize import normalize
@@ -30,6 +30,40 @@ def _hospital(header: list) -> str | None:
         if _HOSP_RE.search(s) and not re.search(r"\d|:", s) and len(s) <= 80:
             return s.title() if s.isupper() else s
     return None
+
+
+def _review_flags(plan: Plan) -> None:
+    """Cases that are never silent: the reviewer must tick each one before the sheet unlocks."""
+    for note in plan.follow_up_notes:
+        plan.flags.append(
+            Flag(
+                "follow_up_no_date",
+                f"Follow-up line with no date that could be read: '{note}'. It is shown to the patient as "
+                "written, under the visits. Check it, and correct the summary if a date was meant.",
+            )
+        )
+    seen: dict[str, int] = {}
+    for m in plan.medicines:
+        seen[m.generic] = seen.get(m.generic, 0) + 1
+    for generic, n in seen.items():
+        if n > 1:
+            plan.flags.append(
+                Flag(
+                    "same_medicine_twice",
+                    f"{title_generic(generic)} is listed {n} times in the discharge medicines. "
+                    "Check that this is not a double dose before approving.",
+                    generic,
+                )
+            )
+    for f in plan.follow_ups:
+        if plan.dod and f.date < plan.dod:
+            plan.flags.append(
+                Flag(
+                    "follow_up_before_discharge",
+                    f"Follow-up date {f.date} ('{f.date_as_written}') is before the "
+                    f"discharge date {plan.dod}. Check the date.",
+                )
+            )
 
 
 def _parse(text: str, plan: Plan, state: dict) -> dict:
@@ -122,6 +156,7 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
         plan.flags.extend(med.flags)
     plan.medicines = [e[0] for e in entries]
     fill_advice(plan, sec)
+    _review_flags(plan)
     state["entries"] = entries
     state["med_lines"] = med_lines
     acc = account(norm, sec, med_lines, [m.generic for m in plan.medicines])

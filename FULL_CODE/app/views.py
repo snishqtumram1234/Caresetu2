@@ -253,6 +253,7 @@ def _sheet_model(res: Result, lang: str) -> dict:
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_hi.stop_hi(s, take)) for s in plan.stops]
         stops += [writer_hi.do_not_hi(s).lstrip("- ") for s in plan.do_not_take]
         visits = [writer_hi.follow_up_hi(f).lstrip("- ") for f in plan.follow_ups]
+        visits += [writer_hi.advice_hi(x, missing) for x in plan.follow_up_notes]
         cont = writer_hi.continue_hi(plan.continue_previous) if plan.continue_previous else None
         advice = [
             (title, [writer_hi.advice_hi(x, missing) for x in items])
@@ -269,6 +270,7 @@ def _sheet_model(res: Result, lang: str) -> dict:
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_en.stop_line(s, take)) for s in plan.stops]
         stops += [writer_en.do_not_line(s).lstrip("- ") for s in plan.do_not_take]
         visits = [writer_en.follow_up_line(f).lstrip("- ") for f in plan.follow_ups]
+        visits += [plain_en.sentence(x) for x in plan.follow_up_notes]
         cont = (
             writer_en.continue_line(plan.continue_previous).lstrip("- ") if plan.continue_previous else None
         )

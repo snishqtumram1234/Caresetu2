@@ -271,6 +271,23 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.16 (2026-12-17): three silent cases now shown and flagged (A, B, C)
+
+Found by probing with lines the pack never uses. Before this, each was silent:
+- A: a follow-up line with no date that could be read ('Review after 2 weeks in Cardiology OPD', 'Bring all
+  reports', 'on 19/03', 'next Monday', '31/02/2026') vanished from the English, the Hindi and the sheet, with no
+  flag. Now it is kept as written (`Plan.follow_up_notes`), shown under the visits in English, Hindi and on the
+  fridge sheet, and flagged `follow_up_no_date`. The scored `follow_ups` field still holds dated visits only:
+  no date is invented.
+- B: the same medicine listed twice was shown twice with no flag (a possible double dose). Now flagged
+  `same_medicine_twice`; both lines are kept, the reviewer decides.
+- C: a follow-up dated before the discharge date was accepted. Now flagged `follow_up_before_discharge`; the
+  date is kept as written.
+- In the pack: 0 of 3,152 follow-up lines have no date, 0 summaries list a medicine twice, 0 have a visit
+  before discharge. All 2,000 outputs (submission line, accounting, plan) are identical to before; checked by
+  hashing every summary before and after, with the new field asserted empty in all 2,000.
+- Tests: `tests/test_review_flags.py` (10). Full suite 703 passed.
+
 ## v2.15 (2026-12-17): reviewers correct machine Hindi; reviewer list with PINs
 
 - Item 5: the review page's "Hindi made by the offline translator" box now holds each line in an edit box,

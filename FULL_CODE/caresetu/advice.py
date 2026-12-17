@@ -138,6 +138,11 @@ def fill_advice(plan: Plan, sections: Sections) -> None:
     plan.wound_care = lists["wound_care"]
     plan.other_advice = lists["other_advice"]
     plan.follow_ups = follow_ups(sections)
+    # a follow-up line with no date that can be read ('Review after 2 weeks', 'Bring all reports', 'on 19/03')
+    # is never dropped: it is kept as written, shown under the visits, and flagged by the pipeline
+    plan.follow_up_notes = [
+        strip_bullet(ln.text) for ln in sections.get("follow_up") if not parse_follow_up(ln.text)
+    ]
     plan.pending_results = find_pending(
         [ln.text for k in ("investigations", "course", "condition") for ln in sections.get(k)]
     )

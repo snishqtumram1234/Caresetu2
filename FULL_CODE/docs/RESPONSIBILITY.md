@@ -28,6 +28,9 @@ patient receives. **This is not medical advice.** All data in this project is sy
 | A medicine field cannot be read (dose, frequency, duration, taper) | best rule-based value, plus a flag on that medicine for review |
 | A line in the medication section is not used | accounting alarm (`leftover_line`); the line is shown, nothing is guessed |
 | A drug is mentioned that has no label | accounting alarm (`unlabelled_drug`) |
+| A follow-up line has no date that can be read ('Review after 2 weeks', 'on 19/03', '31/02/2026') | shown to the patient as written under the visits; flagged `follow_up_no_date`; no date is invented |
+| The same medicine is listed twice | both lines kept; flagged `same_medicine_twice` (possible double dose) |
+| A follow-up date is before the discharge date | kept as written; flagged `follow_up_before_discharge` |
 | A hospital-only drug is in the medication section | not listed as a take-home medicine; flag explains why |
 | An advice sentence has no Hindi in the phrase bank | kept in English inside a Hindi frame, flagged `hindi_fallback` |
 | Any engine error | the error is logged, a valid but empty plan is returned, and an `engine_error` flag tells the clinician to check the whole plan |

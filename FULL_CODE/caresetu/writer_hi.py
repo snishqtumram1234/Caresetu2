@@ -420,9 +420,10 @@ def _build(plan: Plan) -> tuple[str, list[str]]:
     lines += _section(P.WOUND, plan.wound_care, missing)
     lines += _section(P.OTHER, plan.other_advice, missing)
 
-    if plan.follow_ups:
+    if plan.follow_ups or plan.follow_up_notes:
         lines += ["", P.VISITS]
         lines += [follow_up_hi(f, missing) for f in plan.follow_ups]
+        lines += [f"- {advice_hi(x, missing)}" for x in plan.follow_up_notes]  # no date given: as written
 
     lines += legend_hi("\n".join(lines))
     lines += [""]

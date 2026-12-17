@@ -95,6 +95,7 @@ class Plan:
     wound_care: list[str] = field(default_factory=list)
     other_advice: list[str] = field(default_factory=list)
     follow_ups: list[FollowUp] = field(default_factory=list)
+    follow_up_notes: list[str] = field(default_factory=list)  # follow-up lines with no date, as written
     pending_results: list[str] = field(default_factory=list)  # tests not ready at discharge, as written
     machine_hi: dict[str, str] = field(default_factory=dict)  # English line -> checked machine Hindi (mt_hi)
     emergency_line: str | None = None
