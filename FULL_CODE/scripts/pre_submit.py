@@ -267,7 +267,7 @@ def main() -> int:
     else:
         what = "quick checks" if args.quick else "all checks"
         print(f"READY TO SUBMIT: {what} passed ({len(results)})   ({mins:.1f} min)")
-        print("Next: python FULL_CODE/scripts/make_zip.py --out outputs/<TEAMID>_H2.zip")
+        print("Next: python FULL_CODE/scripts/make_zip.py   (writes outputs/ZE2K26052_H2.zip)")
     print("=" * 70)
     return 1 if failed else 0
 

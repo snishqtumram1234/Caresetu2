@@ -28,7 +28,7 @@ def git(*args: str) -> bytes:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", default=str(config.ROOT / "outputs" / "teamID_H2.zip"))
+    ap.add_argument("--out", default=str(config.ROOT / "outputs" / "ZE2K26052_H2.zip"))
     args = ap.parse_args()
     files = [f for f in git("ls-tree", "-r", "--name-only", "-z", "HEAD").decode("utf-8").split("\0") if f]
     bad = sorted({f.split("/")[0] for f in files} - ALLOWED_TOP)

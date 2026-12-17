@@ -2,7 +2,7 @@
 
 ## FINAL SUMMARY (2026-12-16) — all 15 chunks (00–14) done, nothing BLOCKED
 **What you must do:**
-1. Rename `outputs/teamID_H2.zip` → `<your real team ID>_H2.zip` and upload it. The zip holds exactly
+1. Upload `outputs/ZE2K26052_H2.zip` (team ID ZE2K26052; `make_zip.py` writes this name). The zip holds exactly
    `README.md`, `.gitignore`, `submission/H2_predictions.jsonl` (300 lines = data/test_ids.csv), `FULL_CODE/`
    (77 files, the committed bytes of tag v2.0).
 2. Push to GitHub yourself (no remote was added; nothing was pushed). Tags: chunk-00 … chunk-14, v2.0.

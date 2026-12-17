@@ -154,9 +154,9 @@ It ends with **READY TO SUBMIT** (exit code 0) or **NOT READY** (exit code 1), l
 
 Then build the team zip from the last commit (the same files a fresh `git clone` has):
 ```
-python FULL_CODE/scripts/make_zip.py --out outputs/teamID_H2.zip
+python FULL_CODE/scripts/make_zip.py
 ```
-Rename `teamID` to the team's real ID.
+It writes `outputs/ZE2K26052_H2.zip` (team ID ZE2K26052).
 
 ### Web app
 
