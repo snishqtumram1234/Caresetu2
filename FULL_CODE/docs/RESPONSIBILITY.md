@@ -14,6 +14,12 @@ patient receives. **This is not medical advice.** All data in this project is sy
    "I have compared every medicine, dose, stop and date below with the source summary".
 3. Only then do the fridge sheet and the week timetable unlock. Before that they show
    "NOT YET APPROVED" and no medicine content. The printed sheet carries the approval stamp.
+4. Only a listed reviewer with the right PIN can approve, save Hindi or edit the source
+   (`scripts/add_reviewer.py`; PINs stored as salted hashes; 5 wrong PINs lock the name for 5 minutes). With no
+   list, the app runs in a clearly labelled demo mode.
+5. Every Hindi line made by the offline translator is shown next to its English in an edit box. The reviewer
+   corrects a wrong line there; the correction is saved with their name and the machine line it replaced, used
+   from then on, and the plan must be approved again.
 
 ## When the engine is unsure
 
@@ -48,7 +54,9 @@ that do not look like the pack.
 ## Limits we state openly
 
 - Rules are fitted to this pack's five summary styles; a new format needs new rules.
-- Hindi is a reviewed phrase bank, not open translation.
+- Hindi is a phrase bank for every pack sentence; new sentences use an offline translator behind automatic
+  checks, and every machine line is shown to the reviewer. No native-speaking clinician has checked the Hindi.
 - Readability is a Flesch-Kincaid estimate of the English text, not a test with patients.
-- The web app has no login and keeps approvals in memory. A real deployment needs authentication, an audit
-  log of approvals and secure storage, which are outside this challenge.
+- The reviewer PIN is a demo safeguard: no accounts or sessions, plain HTTP on this computer, and the list and
+  the log are ordinary files. A real deployment needs the hospital's own sign-in, HTTPS and a tamper-proof
+  audit store, which are outside this challenge.

@@ -149,16 +149,31 @@ python -m uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000.
 
+**Reviewers.** Set up who may approve before a demo (each PIN is 4 to 8 digits; it is asked twice and never
+shown):
+```
+python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"
+python FULL_CODE/scripts/add_reviewer.py --list
+```
+- The list is kept in `outputs/reviewers.json`, which is not in git. Each PIN is stored only as a salted
+  PBKDF2-SHA256 hash.
+- Approving, saving Hindi and editing the source then need a listed name and its PIN. 5 wrong PINs in a row
+  lock that name for 5 minutes.
+- Without a list (a fresh clone), the app runs in demo mode: any name is accepted, and the review page says so.
+
 1. **Load a summary.** Pick a pack summary id, open a random sample, or paste any summary.
 2. **Review.** The source and the plan are shown side by side. Every flag says what the engine was unsure of and
-   why. If the offline translator made any Hindi line, a box lists each one next to its English. A Hindi line
-   still in English can be translated by the reviewer once. It is saved with their name in
+   why. If the offline translator made any Hindi line, a box lists each one next to its English, in an edit
+   box: a wrong line is corrected there. A Hindi line still in English can be translated by the reviewer once.
+   Both kinds are checked (Hindi script; every number as in the English), and a correction is used instead of
+   the machine Hindi from then on. It is saved with their name in
    `outputs/hindi_memory.json` (Hindi script only; every number must match the English) and reused for later
    summaries. The reviewer can also correct the source text and run the engine again; this is logged and the
    new plan is reviewed again.
-3. **Approve.** Tick every flagged item and the final check box, and type the reviewer's name. Approvals are
-   kept in `outputs/approvals.json`, tied to a fingerprint of the summary text, and every approval or edit is
-   appended to `outputs/approvals_log.jsonl`.
+3. **Approve.** Tick every flagged item and the final check box, and type the reviewer's name and PIN.
+   Approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text. Every approval,
+   edit, Hindi correction and refused PIN is appended to `outputs/approvals_log.jsonl`; a PIN is never
+   written there. A change to the Hindi withdraws the approval: the plan must be approved again.
 4. **Print.** The fridge sheet unlocks in Hindi or English: warning signs, medicines, stops, visits, and the
    hospital's emergency phone number when the summary gives one. "Print / Save as PDF" prints page 1 (the
    sheet) and a back page with the home advice; "Print the 1-page sheet only" leaves the back page out.
@@ -257,8 +272,10 @@ These are honest limits of a hackathon tool built on synthetic data:
   line is shown to the reviewer.
 - **Hindi review.** The Hindi has been checked by automatic tests and the official translation checks, not
   by a native-speaking clinician.
-- **Approval is not secure.** The web app has no login and no database (demo tool, synthetic data). The
-  reviewer's name is typed, not authenticated. A hospital would need real sign-in and an audit store.
+- **Approval is a demo safeguard, not hospital sign-in.** A reviewer list with hashed PINs decides who may
+  approve. But there are no accounts or sessions, the PIN is sent with each form over plain HTTP on this
+  computer, and anyone who can change the files in `outputs/` can change the list or the log. A hospital
+  would need real sign-in (for example its own staff login), HTTPS and a tamper-proof audit store.
 - **Translator licence.** It is non-commercial (CC-BY-NC 4.0). A real deployment would need a model with a
   commercial licence.
 - **Not medical advice.** Every plan must be checked by the treating clinician (see

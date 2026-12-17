@@ -2,6 +2,8 @@
 {% block title %}Review {{ sid }}{% endblock %}
 {% block content %}
 <h1>Clinician review · {{ sid }}</h1>
+{% if not pin_needed %}<p class="card pendingbox">Demo mode: no reviewer list is set up, so reviewer names are not checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --name "Dr. ..."</code>; names and PINs are then required.</p>{% endif %}
+{% if error.startswith('reviewer-') %}<p class="warnbox">Not saved. {% if error == 'reviewer-unknown' %}This name is not on the reviewer list.{% elif error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: this name is locked for 5 minutes.{% endif %}</p>{% endif %}
 {% if edited_from %}<p class="card pendingbox">Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
 <p class="muted">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
 
@@ -14,7 +16,7 @@
     {% endfor %}
     <label class="check strong"><input type="checkbox" name="plan" {% if 'plan' in approved %}checked{% endif %}>
       I have compared every medicine, dose, stop and date below with the source summary.</label>
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" value="{{ info.reviewer or '' }}" required></label>
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" value="{{ info.reviewer or '' }}" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
     {% if error == 'name' %}<p class="warnbox">Type the reviewer's name to save the approval.</p>{% endif %}
     <button type="submit">Save approval</button>
     {% if info.reviewer %}<span class="muted">Last saved by {{ info.reviewer }} at {{ info.time }}</span>{% endif %}
@@ -38,19 +40,29 @@
       <label class="check hindi-row"><input type="hidden" name="en_{{ loop.index0 }}" value="{{ en }}">{{ en }}<br>
         <input type="text" name="hi_{{ loop.index0 }}" lang="hi" style="width:100%" placeholder="हिंदी में लिखें"></label>
     {% endfor %}
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required></label>
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
     <button type="submit">Save the Hindi</button>
   </form>
 </section>{% endif %}
 {% if machine %}<section class="card"><h2>Hindi made by the offline translator ({{ machine|length }})</h2>
-  <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve.</p>
-  <ul>{% for en, hi in machine %}<li>{{ en }}<br><span lang="hi"><b>{{ hi }}</b></span></li>{% endfor %}</ul>
+  <form method="post" action="/review/{{ sid }}/hindi">
+  <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve. If a line is wrong, correct it in its box: it is saved with your name and used instead of the machine Hindi, for this and every later summary. Lines left as they are stay machine Hindi.</p>
+    {% if error == 'hindi-numbers' %}<p class="warnbox">Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
+    {% if error == 'hindi-script' %}<p class="warnbox">Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
+    {% if error == 'hindi-name' %}<p class="warnbox">Type the reviewer's name to save the Hindi.</p>{% endif %}
+    {% for en, hi in machine %}
+      <label class="check hindi-row"><input type="hidden" name="en_m{{ loop.index0 }}" value="{{ en }}">{{ en }}<br>
+        <input type="text" name="hi_m{{ loop.index0 }}" lang="hi" style="width:100%" value="{{ hi }}"></label>
+    {% endfor %}
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
+    <button type="submit">Save my corrections</button>
+  </form>
 </section>{% endif %}
 <details class="card"><summary>Correct the source text and run again</summary>
   <form method="post" action="/review/{{ sid }}/edit">
     <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>
     <textarea name="text" rows="16" style="width:100%">{{ text }}</textarea>
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required></label>
+    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
     <button type="submit">Run again on the corrected text</button>
   </form>
 </details>

@@ -32,7 +32,7 @@ from caresetu import config, mt_hi, writer_hi  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
-from . import views  # noqa: E402
+from . import reviewers, views  # noqa: E402
 
 MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
 MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
@@ -124,6 +124,23 @@ def hindi_problem(en: str, hi: str) -> str | None:
     if sorted(_NUM_RE.findall(en)) != sorted(_NUM_RE.findall(hi.translate(_DEVANAGARI_DIGITS))):
         return "numbers"
     return None
+
+
+REFUSED = {
+    "unknown": "This name is not on the reviewer list. Ask the administrator to add it.",
+    "pin": "Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.",
+    "locked": "Too many wrong PINs: this name is locked for 5 minutes.",
+}
+
+
+def _reviewer(form, sid: str) -> tuple[str | None, str]:
+    """The reviewer's listed name if the name (and the PIN, when a reviewer list exists) is right.
+    A refused attempt is logged with the typed name and the reason, never the PIN."""
+    typed = str(form.get("reviewer", "")).strip()
+    name, why = reviewers.check(typed, str(form.get("pin", "")))
+    if why and why != "name":
+        _log({"action": "reviewer_refused", "summary_id": sid, "reviewer": typed, "why": why, "time": _now()})
+    return name, why
 
 
 def untranslated(sid: str) -> list[str]:
@@ -233,6 +250,7 @@ def review(request: Request, sid: str, error: str = ""):
             "edited_from": EDITED_FROM.get(sid),
             "untranslated": untranslated(sid),
             "machine": list(res.plan.machine_hi.items()),
+            "pin_needed": reviewers.enabled(),
             "text": _text(sid),
             "source": views.highlighted_source(res),
         },
@@ -244,9 +262,9 @@ async def approve(request: Request, sid: str):
     res = _result(sid)
     form = await request.form()
     keys = {item.key for item in views.review_items(res)}
-    reviewer = str(form.get("reviewer", "")).strip()
+    reviewer, why = _reviewer(form, sid)
     if not reviewer:
-        return RedirectResponse(f"/review/{sid}?error=name", status_code=303)
+        return RedirectResponse(f"/review/{sid}?error={'name' if why == 'name' else 'reviewer-' + why}", 303)
     ticked = {k for k in form.keys() if k in keys or k == "plan"}
     APPROVED[sid] = ticked
     APPROVAL_INFO[sid] = {"reviewer": reviewer, "time": _now(), "text_sha256": _sha(_text(sid))}
@@ -267,29 +285,35 @@ async def approve(request: Request, sid: str):
 
 @app.post("/review/{sid}/hindi")
 async def teach_hindi(request: Request, sid: str):
-    """The reviewer types the Hindi for lines the Hindi sheet kept in English. Kept (with their name) in
-    outputs/hindi_memory.json and used for every later summary with the same sentence. Numbers must match."""
+    """The reviewer types the Hindi for lines the Hindi sheet kept in English, or corrects a line the offline
+    translator made. Kept (with their name) in outputs/hindi_memory.json and used for every later summary with
+    the same sentence, before any machine Hindi. Hindi script only, and every number must match."""
     form = await request.form()
-    reviewer = str(form.get("reviewer", "")).strip()
+    reviewer, why = _reviewer(form, sid)
     if not reviewer:
-        return RedirectResponse(f"/review/{sid}?error=hindi-name", status_code=303)
-    known = set(untranslated(sid))
+        return RedirectResponse(
+            f"/review/{sid}?error={'hindi-name' if why == 'name' else 'reviewer-' + why}", 303
+        )
+    machine = dict(_result(sid).plan.machine_hi)
+    known = set(untranslated(sid)) | set(machine)
     memory = json.loads(HINDI_MEMORY_PATH.read_text(encoding="utf-8")) if HINDI_MEMORY_PATH.exists() else {}
     problems, saved = [], 0
     for name in form.keys():
         if not name.startswith("en_"):
             continue
         en, hi = str(form.get(name, "")).strip(), str(form.get("hi_" + name[3:], "")).strip()
-        if not hi or en not in known:
-            continue
+        if not hi or en not in known or hi.rstrip("।. ") == machine.get(en):
+            continue  # empty, not a line of this plan, or the machine Hindi left as it was
         why = hindi_problem(en, hi)
         if why:
             problems.append(why)
             continue
         rec = {"en": en, "hi": hi.rstrip("।. "), "reviewer": reviewer, "time": _now()}
+        if en in machine:
+            rec["replaces_machine"] = machine[en]
         memory[P.key(en)] = rec
         P.LEARNED[P.key(en)] = rec["hi"]
-        _log({"action": "hindi", "summary_id": sid, **rec})
+        _log({"action": "hindi_correction" if en in machine else "hindi", "summary_id": sid, **rec})
         saved += 1
     if saved:
         HINDI_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -303,15 +327,18 @@ async def teach_hindi(request: Request, sid: str):
 
 
 @app.post("/review/{sid}/edit")
-def edit(sid: str, text: str = Form(...), reviewer: str = Form("")):
+def edit(sid: str, text: str = Form(...), reviewer: str = Form(""), pin: str = Form("")):
     """The reviewer corrects the source text and the engine runs again; values still come only from text."""
     _text(sid)  # 404 if unknown
-    if not reviewer.strip():
+    name, why = _reviewer({"reviewer": reviewer, "pin": pin}, sid)
+    if why == "name":
         return PlainTextResponse("Type the reviewer's name to edit the summary.", status_code=400)
+    if not name:
+        return PlainTextResponse(REFUSED[why], status_code=403)
     new = f"EDIT-{len(PASTED) + 1:04d}"
     PASTED[new] = text
-    EDITED_FROM[new] = (sid, reviewer.strip())
-    _log({"action": "edit", "summary_id": new, "from": sid, "reviewer": reviewer.strip(), "time": _now()})
+    EDITED_FROM[new] = (sid, name)
+    _log({"action": "edit", "summary_id": new, "from": sid, "reviewer": name, "time": _now()})
     return RedirectResponse(f"/review/{new}", status_code=303)
 
 

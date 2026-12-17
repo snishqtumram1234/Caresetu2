@@ -271,6 +271,29 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.15 (2026-12-17): reviewers correct machine Hindi; reviewer list with PINs
+
+- Item 5: the review page's "Hindi made by the offline translator" box now holds each line in an edit box,
+  filled with the machine Hindi. A changed line goes through the same checks as typed Hindi (Devanagari
+  script; every number as in the English), is saved in `outputs/hindi_memory.json` with the reviewer's name and
+  the machine line it replaced (`replaces_machine`), and is used before any machine Hindi from then on. A line
+  left as it was is not saved. The approval is withdrawn, so the plan is approved again. Logged as
+  `hindi_correction`.
+- Item 6: `app/reviewers.py` and `scripts/add_reviewer.py`. Reviewers are kept in `outputs/reviewers.json`
+  (git-ignored), each PIN (4-8 digits) as a salted PBKDF2-SHA256 hash, 200,000 iterations, compared in constant
+  time. Approve, save Hindi and edit source need a listed name and its PIN; the approval is saved under the
+  name as listed. 5 wrong PINs in a row lock the name for 5 minutes. A refused attempt is logged
+  (`reviewer_refused`, with the reason), never the PIN. No list = demo mode, said on the review page.
+- Tests: `tests/test_reviewers.py` (16). `tests/conftest.py` gives every test an empty temporary reviewer list,
+  so the tests never depend on a real list.
+- Tried in the running app with a temporary test reviewer: a wrong PIN was refused with a message and nothing
+  saved; the right PIN approved (saved under the listed name, typed in lower case). A real awkward machine line
+  ('क्रॉस लेगिंग या फर्श पर न बैठें' for 'Do not sit cross-legged') was corrected to 'पालथी मारकर या फर्श पर न बैठें':
+  saved with the name and the replaced line, the translator box went from 12 to 11 lines, and the approval was
+  withdrawn. The log held no PIN. The test reviewer, the test correction and the app's approval files were then
+  restored to what they were before.
+- RESPONSIBILITY.md and README updated (the PIN is a demo safeguard, not hospital sign-in).
+
 ## v2.14 (2026-12-17): the two stress summaries that were still read wrong
 
 Of the six hand-written summaries in formats unlike the pack (`tests/fixtures/stress/`), 4 were read correctly
