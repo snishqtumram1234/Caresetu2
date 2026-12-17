@@ -271,6 +271,24 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.22 (2026-12-17): who reads this sheet (framing page); page 1 back to 11 pt or more
+
+- New `docs/WHO_READS_THIS.md`: the readers (patient, Class 8 grandchild, carer far away, reviewer), each need
+  mapped to a sheet feature, measured numbers, the trade-offs and the honest gaps. Linked from README and
+  ASSUMPTIONS. Numbers come from the new `scripts/reader_numbers.py` (all 2,000 summaries, about 2 minutes):
+  English FK grade mean 6.66, max 8.44, 35 above Class 8; 8,921 medicine rows: 3,985 ticked from a pattern,
+  1,277 from a stated time, 2,474 with no time written; danger box and visits on 2,000 sheets; 0 of 6,304 visit
+  lines show an ISO date; 0 sheets with a repeated dot colour; speech refused on 0 plans, median 1,937.5
+  characters; **0 of 2,000 summaries give a hospital phone number** (a blank line is printed).
+- Found while writing it: v2.19 and v2.21 broke the ">= 11 pt" promise of page 1 (DECISIONS): the packet line
+  printed at about 10.9 pt, "ask your doctor" at 9.8 pt and the time words beside a tick at 9.2 pt. Now 11 pt
+  in print, with tighter line spacing and 1 px less cell padding so that page 1 still fits.
+- Proof: Edge `--headless --print-to-pdf`, page count from the PDF, sheets approved as "Live test" and the
+  approval files restored byte for byte: the 8 heaviest sheets (H2S-09980YDH, 48MGKNPE, 3741C97L, M4KGOROO,
+  PHX2816Z, O4CIBYGH, KOHM863K, FB8ZJN3M) and the pasted demo summary, Hindi and English, front = 1 page. At
+  11 pt without the spacing change, 48MGKNPE (English) and O4CIBYGH (Hindi) spilled to 2 pages.
+- Display only: the engine, the submission and the sheet text are unchanged.
+
 ## v2.21 (2026-12-17): a stated time puts the tick in its column
 
 - The user saw "रात को सोते समय, दिन में 1 बार" written across all three time columns. Ticks were only drawn

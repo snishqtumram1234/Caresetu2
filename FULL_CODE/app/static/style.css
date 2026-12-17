@@ -180,3 +180,7 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 .sheet:lang(hi) { font-weight: 500; }
 .sheet:lang(hi) .sheetmeds .name, .sheet:lang(hi) h1, .sheet:lang(hi) h2 { font-weight: 700; }
 .slotnote { font-size: .8em; font-weight: 400; line-height: 1.25; }
+/* page 1 keeps its promise: every printed text 11 pt or more, also the packet line, the 'ask your doctor'
+   note and the time words next to a tick (2026-12-17) */
+@media print { .packet, .asktime, .slotnote { font-size: 11pt; line-height: 1.1; } .packet { margin: 0 0 2px; }
+  .sheetmeds td { padding-top: 1px; padding-bottom: 1px; } }

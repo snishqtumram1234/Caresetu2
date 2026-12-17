@@ -1,5 +1,7 @@
 # ASSUMPTIONS — how CareSetu frames the problem
 
+Who the plan is written for, and how each of their needs maps to a feature: `WHO_READS_THIS.md`.
+
 ## The problem
 
 A discharge summary is written for doctors. A patient going home needs to know five things: which medicines
@@ -40,7 +42,9 @@ accounting alarms or Hindi fall-back flags. It is never silent.
 - A medicine that is not in the discharge-medication section (hospital course, history and investigations
   never produce take-home medicines). Hospital-only drugs (`used_at_discharge = no`) are never take-home.
 - The names of "previous medicines" when the summary only says "continue previous medications for X".
-- A time of day the summary did not give (the fridge sheet ticks slots only when a slot pattern is written).
+- A time of day the summary did not give. The fridge sheet ticks a column only for a written slot pattern
+  (1-0-1) or a stated time (HS, after breakfast, after lunch); otherwise it says "time not written: ask your
+  doctor when".
 - A tablet count other than 1 for a mg prescription ("2 tablets" could double the dose).
 - A follow-up date outside the follow-up section, or a stop instruction that is not a STOP line.
 - A warning sign, diet or activity line that is not in the summary. Each source line maps to one plan line.

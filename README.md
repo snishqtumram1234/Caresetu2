@@ -11,6 +11,10 @@ one-page fridge sheet, a 7-day tick timetable, and can read the plan aloud.
 ticked every flagged item. The engine never guesses quietly: anything it is unsure of becomes a flag on the
 review screen.
 
+**Who it is for.** A 70-year-old patient who reads Hindi slowly, the Class 8 grandchild who sets out the
+tablets, and the carer far away with a phone. `FULL_CODE/docs/WHO_READS_THIS.md` maps each of their needs to
+a feature of the fridge sheet, with numbers measured on all 2,000 summaries and the gaps we have not closed.
+
 **Faithfulness comes before fluency.** The engine is deterministic Python rules plus one small trained line
 model (numpy only, 257 KB, in the repo): no large language model and no API call. Every medicine, dose,
 duration and date in the output comes from the summary itself. The scored submission needs nothing to
@@ -45,7 +49,7 @@ FULL_CODE/
   scripts/       get_pack, make_submission, score_dev, check_all, get_mt_model, make_zip, ...
   app/           FastAPI web app: clinician review, fridge sheet, week timetable
   tests/         pytest (pattern snippets and hand-written stress summaries, not pack summaries)
-  docs/          STATUS, SCORES, DECISIONS, ASSUMPTIONS, RESPONSIBILITY, DEMO_SCRIPT, scorer + data notes
+  docs/          WHO_READS_THIS, STATUS, SCORES, DECISIONS, ASSUMPTIONS, RESPONSIBILITY, DEMO_SCRIPT, notes
   requirements.txt, requirements-mt.txt, pyproject.toml
 ```
 
@@ -309,7 +313,7 @@ These are honest limits of a hackathon tool built on synthetic data:
 - **Not medical advice.** Every plan must be checked by the treating clinician (see
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 
-More: `FULL_CODE/docs/ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `DECISIONS.md`, `STATUS.md`.
+More: `FULL_CODE/docs/WHO_READS_THIS.md`, `ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `DECISIONS.md`, `STATUS.md`.
 
 ## Tools and credits
 
