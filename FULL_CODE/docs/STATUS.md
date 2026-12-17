@@ -271,6 +271,23 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.11 (2026-12-17): README brought up to date; model download proven
+
+- README: how to get the optional translator (NLLB-200 1.3B, CC-BY-NC 4.0, no account needed), that the
+  submission never uses it, the review / approve / print steps, measured numbers of today, honest limitations
+  (approval has no login, Hindi not checked by a native-speaking clinician, translator can pass a subtly wrong
+  line, non-commercial licence), and tools used.
+- `scripts/get_mt_model.py` was run end to end in a new, empty Python 3.14 install: the README's pip line, then
+  the script (15 min with downloads). Result: a 1.3 GB model whose model.bin is byte-identical to the one the
+  app uses. It found a bug: printing the Hindi check line crashed on a Windows console (cp1252). Fixed; the
+  check then printed 'Keep the wound clean and dry' -> 'घाव को साफ और सूखा रखें'. New `--out` option.
+- New `scripts/make_zip.py`: builds the team zip from the last commit only, and stops if anything other than
+  README.md, submission/, FULL_CODE/, .gitignore or LICENSE is at the top, or the predictions are missing.
+- The stress line in the README was corrected: 4 of 6 hand-written summaries are read fully correctly, 2 have a
+  missing or wrong value that is flagged and locked, 0 silent (`scripts/ml_stress.py`, re-run today).
+- Proof: 647 tests pass; dev PRIMARY 1.0000, all penalties 0; check_all 2,000: 0 crashes, 0 alarms, copy max
+  0.249, FK mean 6.66, Hindi failed 0, no Hindi text with English lines. No engine code changed.
+
 ## v2.10 (2026-12-17): fixes from a second hand-written summary (orthopaedics, no 'Advice' heading)
 
 Found with audit/my_test_summary_2.txt (a knee replacement; not in the pack). Each fix is general, with tests in

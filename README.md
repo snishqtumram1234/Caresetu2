@@ -5,13 +5,17 @@ Zenith '26 · HC-02 · H2 "Discharge Summary to Care Plan".
 CareSetu turns a plain-text hospital discharge summary into a care plan a patient can follow at home:
 medicines (what, how much, when, how long), medicines to stop, warning signs, food, activity, wound care and
 follow-up visits. It writes the plan in plain English and in Hindi, scores its readability, and prints a
-one-page fridge sheet (an optional back page holds the home advice). A clinician reviews and approves every
-plan, under their name, before it is printed.
+one-page fridge sheet, a 7-day tick timetable, and can read the plan aloud.
+
+**CareSetu assists the clinician; it never replaces them.** Every plan is locked until a named reviewer has
+ticked every flagged item. The engine never guesses quietly: anything it is unsure of becomes a flag on the
+review screen.
 
 **Faithfulness comes before fluency.** The engine is deterministic Python rules plus one small trained line
-model (numpy only, 257 KB, shipped in the repo): no large language model, no API call, nothing to download.
-Every medicine, dose, duration and date in the output comes from the summary itself. When the engine is
-unsure, it says so on the review screen. It never guesses quietly.
+model (numpy only, 257 KB, in the repo): no large language model and no API call. Every medicine, dose,
+duration and date in the output comes from the summary itself. The scored submission needs nothing to
+download. An optional offline translator (below) helps only with English advice lines the Hindi phrase bank
+does not know; it never touches medicines, doses, dates or diagnoses.
 
 ## Results (official `evaluate.py`)
 
@@ -21,32 +25,36 @@ unsure, it says so on the review screen. It never guesses quietly.
 | **CareSetu, dev 200** (build 150 + holdout 50) | **1.0000** | **0** | **0** |
 | CareSetu, holdout 50 (never tuned on) | 1.0000 | 0 | 0 |
 
-All 2,000 summaries: 0 crashes, 0 no-drop accounting alarms, English copy share ≤ 0.27 (limit 0.50),
-Flesch-Kincaid grade 6.6 on average, and every Hindi text passes the official translation check by a wide margin.
-`FULL_CODE/docs/SCORES.md` explains what these numbers do and do not mean.
+Measured on 2026-12-17 (v2.10):
+- All 2,000 summaries: 0 crashes, 0 no-drop accounting alarms, English copy share at most 0.25 (official limit 0.50),
+  Flesch-Kincaid grade 6.7 on average and 8.4 at most (target: about Class 8).
+- Every Hindi text passes the official translation check, and no Hindi text has a line left in English.
+- 647 automated tests pass.
 
-## Submitting
-
-`outputs/teamID_H2.zip` is built from the committed files. Rename it with the team's real ID before upload
-(for example `ZEN042_H2.zip`).
+`FULL_CODE/docs/SCORES.md` explains what these numbers do and do not mean. A score of 1.0000 on dev means the
+engine reads the pack's five doctor styles correctly. It does not prove the engine is right on every summary
+written in some other way (see "Limitations").
 
 ## Repository layout
 
 ```
-README.md                      this file
+README.md                         this file
 submission/H2_predictions.jsonl   the 300 test predictions (one JSON line per test id)
 FULL_CODE/
   caresetu/      the engine (one function: caresetu.pipeline.process)
-  scripts/       get_pack, make_submission, score_dev, check_all, failure_report, compare_fields, ...
+  scripts/       get_pack, make_submission, score_dev, check_all, get_mt_model, make_zip, ...
   app/           FastAPI web app: clinician review, fridge sheet, week timetable
-  tests/         pytest (pattern snippets, not whole summaries)
+  tests/         pytest (pattern snippets and hand-written stress summaries, not pack summaries)
   docs/          STATUS, SCORES, DECISIONS, ASSUMPTIONS, RESPONSIBILITY, DEMO_SCRIPT, scorer + data notes
-  requirements.txt, pyproject.toml
+  requirements.txt, requirements-mt.txt, pyproject.toml
 ```
+
+Not in git and not in the zip (listed in `.gitignore`): `data/` (the official pack), `models/` (the optional
+translator), `outputs/` (app approvals, logs, zips), `.env`, `.venv/`.
 
 ## Setup
 
-Python 3.10 or newer. Run every command from the repository root.
+Python 3.10 or newer (tested on 3.14, Windows 11, CPU only). Run every command from the repository root.
 
 ```
 python -m venv .venv
@@ -56,7 +64,7 @@ Windows: `.venv\Scripts\activate` · Linux / macOS: `source .venv/bin/activate`
 python -m pip install -r FULL_CODE/requirements.txt
 ```
 
-### Get the official pack
+### 1. Get the official pack (required)
 
 The pack is not committed. Unzip it into the **repository root**, so that `data/`, `evaluate.py`, `baseline/`
 and `sample_submission.jsonl` sit next to `FULL_CODE/`. Keep our `README.md`: the pack's README becomes
@@ -66,6 +74,28 @@ and `sample_submission.jsonl` sit next to `FULL_CODE/`. Keep our `README.md`: th
 python FULL_CODE/scripts/get_pack.py
 ```
 If you already have the zip, run `python FULL_CODE/scripts/get_pack.py --zip H2_Discharge_Summary_to_Care_Plan.zip`.
+
+### 2. Get the offline translator (optional, only for the web app)
+
+The submission and every score above **do not use it**: every sentence in the 2,000 pack summaries already
+has Hindi in our phrase bank. It is for summaries pasted into the web app that contain advice sentences the
+phrase bank does not know.
+
+- Model: Meta's NLLB-200 distilled 1.3B, converted to CTranslate2 int8 (about 1.3 GB on disk, CPU).
+- **Licence: CC-BY-NC 4.0, non-commercial use only.** Not on the Hugging Face hub behind a login: no account
+  is needed.
+- The download needs internet once (about 5.5 GB) and three extra packages for the conversion only:
+
+```
+python -m pip install -r FULL_CODE/requirements-mt.txt torch transformers huggingface_hub
+python FULL_CODE/scripts/get_mt_model.py
+```
+The script downloads, converts into `models/nllb_ct2`, deletes the download, and translates one test line.
+Afterwards the app runs offline with `ctranslate2` and `sentencepiece` only. To keep the model elsewhere, pass
+`--out <folder>` and set the environment variable `CARESETU_MT_DIR` to that folder before starting the app.
+
+Without the model, everything works the same, except that an advice line with no known Hindi is kept in English
+inside the Hindi plan and flagged for the reviewer to translate.
 
 ## Run it
 
@@ -90,78 +120,134 @@ python FULL_CODE/scripts/check_all.py
 `score_dev.py` scores the build / holdout / all dev subsets. `check_all.py` runs all 2,000 summaries and reports
 crashes, accounting alarms, copy share, foreign drug names and the Hindi checks (about 3 minutes).
 
+Build the team zip from the last commit (the same files a fresh `git clone` has):
+```
+python FULL_CODE/scripts/make_zip.py --out outputs/teamID_H2.zip
+```
+Rename `teamID` to the team's real ID.
+
 ### Web app
 
 ```
 cd FULL_CODE
 python -m uvicorn app.main:app --port 8000
 ```
-Open http://localhost:8000. Pick a summary id or paste a summary. The review screen shows the source and the
-plan side by side. Tick each flagged item and the final check box, type the reviewer's name, and the fridge
-sheet unlocks in Hindi or English. The reviewer can also correct the source text and run the engine again
-(logged; the new plan is reviewed again). The sheet has "Print / Save as PDF" (page 1 is the fridge sheet;
-"Print the 1-page sheet only" leaves out the advice page) and "Listen" (the browser reads the plan aloud; if
-the computer has no Hindi voice, the page says so instead of reading Hindi with an English voice). The week
-page gives a 7-day tick timetable that stops at the end of each course and shows each taper dose by day.
+Open http://localhost:8000.
+
+1. **Load a summary.** Pick a pack summary id, open a random sample, or paste any summary.
+2. **Review.** The source and the plan are shown side by side. Every flag says what the engine was unsure of and
+   why. If the offline translator made any Hindi line, a box lists each one next to its English. A Hindi line
+   still in English can be translated by the reviewer once. It is saved with their name in
+   `outputs/hindi_memory.json` (Hindi script only; every number must match the English) and reused for later
+   summaries. The reviewer can also correct the source text and run the engine again; this is logged and the
+   new plan is reviewed again.
+3. **Approve.** Tick every flagged item and the final check box, and type the reviewer's name. Approvals are
+   kept in `outputs/approvals.json`, tied to a fingerprint of the summary text, and every approval or edit is
+   appended to `outputs/approvals_log.jsonl`.
+4. **Print.** The fridge sheet unlocks in Hindi or English: warning signs, medicines, stops, visits, and the
+   hospital's emergency phone number when the summary gives one. "Print / Save as PDF" prints page 1 (the
+   sheet) and a back page with the home advice; "Print the 1-page sheet only" leaves the back page out.
+   "Listen" reads the plan aloud with the browser's own voice; if the computer has no Hindi voice, the page
+   says so instead of reading Hindi with an English voice. The week page is a 7-day tick timetable that stops
+   at the end of each course and shows each taper dose by day.
+
+The first pasted summary that needs the translator takes about 20–30 seconds while the model loads; later ones
+are faster.
 
 ## How it works
 
 ```
 summary.txt ─► normalize ─► sections ─► find_meds ─► fields ─► advice / follow-ups
-                                              │                       │
-                                              └──► no-drop accounting ◄┘
-                                                          │
+                               │              │                       │
+                       line model (only if    └──► no-drop accounting ◄┘
+                       a heading is unknown)               │
                     care_plan (scorer-safe strings) ─► writer_en ─► writer_hi ─► readability
                                                           │
                                    self-check (official scorer rules) ─► one JSON line
 ```
 
-- **sections**: recognises the five summary styles of the pack by their headings.
+- **sections**: recognises the five summary styles of the pack by their headings, and headings written in
+  other words ("Medicines to continue at home", "When to rush back to hospital", "Next visits", "Food:").
 - **find_meds**: reads medicines only from the discharge-medication section. Hospital-only drugs are never
   take-home medicines. STOP lines go only to the stop list. "Continue previous medicines for X" is repeated
-  as written and never expanded into drug names.
+  as written and never expanded into drug names. "Do not take / hold / withhold X" is never a medicine to take.
 - **fields**: dose (mg, mcg, IU, units, ml, puffs, drops, half tablets, brand numbers such as `Pan 40`),
-  frequency and slot pattern, timing, duration (`x 5/7` → 5 days), tapers, split insulin, SOS with daily maximum.
+  frequency and slot pattern, timing (including clock times), duration (`x 5/7` → 5 days), tapers, split
+  insulin, SOS with its reason and daily maximum. A wording it cannot read for certain (for example "to
+  continue" with no end) is flagged, not guessed.
 - **accounting**: every line of the medication section must be used exactly once, and every reference drug
-  mentioned anywhere gets a label. Anything left over raises an alarm.
+  mentioned anywhere gets a label. Anything left over raises an alarm and locks the plan.
 - **writer_en / writer_hi**: plain-language templates. Advice lines are reworded by phrase rules plus the
-  official glossary. Hindi comes from a phrase bank that keeps drug names, doses and digits in Latin script
-  and dates as YYYY-MM-DD. A line the bank does not know is kept, inside a Hindi frame, and flagged.
+  official glossary. Hindi keeps drug names, doses and digits in Latin script and dates as YYYY-MM-DD. For
+  each Hindi line, the engine tries in order:
+  1. the phrase bank (every sentence of the 2,000 pack summaries);
+  2. Hindi a reviewer typed earlier;
+  3. the offline translator, if installed.
+  A line none of them can give stays in English inside a Hindi frame, and is flagged.
+- **offline translator** (`caresetu/mt_hi.py`, `mt_glossary.py`): only advice and warning lines, never
+  diagnoses or medicines. Each machine line must pass a gate, or it is not used:
+  - the same numbers;
+  - Hindi script, with no half-English words;
+  - "not" kept and none added;
+  - fixed Hindi for about 100 medical words (so "pus", "calf", "jaundice" cannot drift);
+  - a back-translation to English that keeps at least 80% of the content words.
+  Every machine line is shown to the reviewer next to its English.
 - **selfcheck**: runs the official scorer's own format, copy-share and translation checks on every line.
-- **line model** (`caresetu/linemodel.py`, `linefill.py`): for summaries whose headings the rules do not know
-  (renamed, lower-case, no colon, Markdown, missing). A multinomial logistic regression labels every line
-  (medicine, stop, warning sign, follow-up, diet, ...). It only *finds* lines; the rules then read every value
-  from them. It never runs when all headings are known (every pack summary, so the scored output is the
-  rules' alone), and every plan it helped build is flagged for the reviewer. Trained on the rule engine's
-  labels for the 2,000 summaries plus 6,000 generated rewrites of them in other formats
-  (`scripts/ml_build_data.py`, `scripts/ml_train.py`). See "Robustness" below for the honest numbers.
+- **line model** (`caresetu/linemodel.py`, `linefill.py`): for summaries whose headings the rules still do
+  not know (renamed, missing, Markdown). A multinomial logistic regression labels every line (medicine,
+  stop, warning sign, follow-up, diet, ...). It only *finds* lines; the rules then read every value from them.
+  It never runs when all headings are known (every pack summary, so the scored output is the rules' alone),
+  and every plan it helped build is flagged for the reviewer. Trained on the rule engine's labels for the
+  2,000 summaries plus 6,000 generated rewrites of them in other formats (`scripts/ml_build_data.py`,
+  `scripts/ml_train.py`).
 
 ## Robustness to other formats
 
 Measured, not assumed (logs in `FULL_CODE/docs/STATUS.md`):
 
-- Generated rewrites of the 200 dev summaries (renamed / dropped / lower-case headings, tables as lists,
-  codes as words, other bullets, case, spacing, section order): the medicines found went from 33% (rules
-  alone) to 99.8%, with every dose, frequency and duration identical to the original plan for 99.8% of
-  medicines, 0 invented medicines and 0 silent errors (a wrong plan with no flag).
-- Leaving one of the five doctor styles out of training: medicine and stop lines found with precision and
-  recall 1.000 on the held-out style. These styles share phrase banks, so this is not proof for any format.
-- Six summaries written by hand in formats unlike the pack (`FULL_CODE/tests/fixtures/stress/`,
-  `scripts/ml_stress.py`): see STATUS.md for how many came out fully correct. None was silently wrong: every
-  imperfect plan was locked for review.
+- **Generated rewrites of the 200 dev summaries** (600 rewrites, measured in v2.6). The rewrites rename, drop or lower-case headings, turn
+  tables into lists, write codes as words, and change bullets, case, spacing and section order.
+  - Medicines found: 33% with the rules alone, 99.9% with the line model.
+  - Dose, frequency and duration identical to the original plan for 99.9% of medicines.
+  - 0 invented medicines and 0 silent errors (a wrong plan with no flag).
+- **Six hand-written summaries in formats unlike the pack** (`FULL_CODE/tests/fixtures/stress/`,
+  `scripts/ml_stress.py`):
+  - 4 read fully correctly (still locked until a reviewer approves them, like every plan);
+  - 2 with a missing or wrong value: several medicines in one sentence, and a terse follow-up line whose date was
+    missed. Both were flagged and locked;
+  - 0 silently wrong.
+- **Two more hand-written summaries** (a cardiac case and a knee replacement, not in the pack). Each one found
+  general bugs; they were fixed with tests (v2.7, v2.10 in STATUS.md). The knee summary still leaves 2 review
+  items on purpose: "to continue" with no end date, and 2 advice lines the translator gets wrong. Both stay in
+  English and are flagged.
 
 ## Limitations
 
-- The rules are fitted to the five summary styles and the closed advice vocabulary of this synthetic pack.
-  The line model finds the sections of other layouts, but a medicine line in a wording the rules cannot read
-  (several medicines in one sentence, an unknown table column) is flagged for the reviewer, not read.
-- Hindi is a phrase bank, not open translation. It covers every advice sentence in the 2,000 summaries;
-  anything new is shown in English inside a Hindi frame for a human to translate.
-- The web app has no login and no database (demo tool, synthetic data). An approval needs the reviewer's
-  name; approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text, and every
-  approval or edit is appended to `outputs/approvals_log.jsonl`.
-- Not medical advice. Every plan must be checked by the treating clinician (see
+These are honest limits of a hackathon tool built on synthetic data:
+
+- **Fitted to the pack.** The rules are fitted to the five summary styles of this synthetic pack. Other
+  layouts are found by the line model, but a medicine line in a wording the rules cannot read (several
+  medicines in one sentence, an unknown table column) is flagged for the reviewer, not read.
+- **Hindi for new sentences.** The phrase bank covers every sentence in the 2,000 pack summaries. For new
+  sentences, the offline translator can still pass a line that is subtly wrong; that is why every machine
+  line is shown to the reviewer.
+- **Hindi review.** The Hindi has been checked by automatic tests and the official translation checks, not
+  by a native-speaking clinician.
+- **Approval is not secure.** The web app has no login and no database (demo tool, synthetic data). The
+  reviewer's name is typed, not authenticated. A hospital would need real sign-in and an audit store.
+- **Translator licence.** It is non-commercial (CC-BY-NC 4.0). A real deployment would need a model with a
+  commercial licence.
+- **Not medical advice.** Every plan must be checked by the treating clinician (see
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 
 More: `FULL_CODE/docs/ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `DECISIONS.md`, `STATUS.md`.
-The build rules and work plan we followed are in `FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).
+
+## Tools and credits
+
+- **Python packages:** numpy, textstat, FastAPI, uvicorn, Jinja2, pytest and ruff (`FULL_CODE/requirements.txt`).
+- **Optional translator:** ctranslate2 and sentencepiece, plus torch, transformers and huggingface_hub for the
+  one-time conversion.
+- **Translator model:** Meta NLLB-200 distilled 1.3B (CC-BY-NC 4.0).
+- **Glossary and drug reference:** from the official pack only; no outside clinical data.
+- **Built with an AI coding assistant** (Claude Code). The build rules and work plan it followed are in
+  `FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).
