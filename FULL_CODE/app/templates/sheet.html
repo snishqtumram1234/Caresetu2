@@ -11,6 +11,35 @@
   {% if has_back %}<a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}&amp;part={{ 'all' if part == 'front' else 'front' }}">{{ ui.front_only if part != 'front' else ui.with_back }}</a>{% endif %}
 </div>
 <p id="novoice" class="warnbox no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this computer, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
+{% if audio %}
+<section class="card audiobox no-print" lang="en">
+  <h2>Hindi audio for the family</h2>
+  {% if audio.message %}<p class="{{ 'okmsg' if audio.message.startswith('Audio') else 'warnbox' }}">{{ audio.message }}</p>{% endif %}
+  {% if audio.problems %}
+    <p class="warnbox">The audio cannot be made for this plan: the spoken numbers would not match the sheet. Nothing is sent.</p>
+  {% elif audio.engine %}
+    <audio controls preload="none" src="/audio/{{ sid }}"></audio>
+    <p><a class="btn" href="/audio/{{ sid }}?download=1">Download the audio (to send to the family's phone)</a>
+    <span class="muted">{{ 'Voice: George (ElevenLabs).' if audio.engine == 'cloud' else 'Voice: offline (Piper).' }} Made from this approved plan only; a changed plan needs new audio.</span></p>
+  {% elif audio.cloud or audio.offline %}
+    <form method="post" action="/sheet/{{ sid }}/audio" id="audioform">
+      <p class="muted">The audio says this sheet in Hindi: danger signs, medicines, stops, visits and advice. Every number is spoken as a word and checked against the sheet. The patient's name, age, hospital and ids are not in it.</p>
+      {% if audio.cloud %}
+      <label><input type="checkbox" name="consent" value="yes"> I agree that the plan's medical text (no name, no ids) is sent to ElevenLabs, a company outside the hospital, to make the voice.</label>
+      {% endif %}
+      <p><label>Reviewer's name: <input name="reviewer" required></label>
+      {% if audio.pin_needed %}<label>PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" required></label>{% endif %}</p>
+      {% if audio.cloud %}<button type="submit" name="engine" value="cloud">Make the audio (George, ElevenLabs)</button>{% endif %}
+      {% if audio.offline %}<button type="submit" name="engine" value="offline">Make it offline (no internet needed)</button>{% endif %}
+      <p id="audioworking" class="muted" hidden>Making the audio: this takes up to a minute.</p>
+    </form>
+    <script>document.getElementById("audioform").addEventListener("submit", function () { document.getElementById("audioworking").hidden = false; });</script>
+  {% else %}
+    <p class="muted">No voice is set up. Add an ElevenLabs key to <code>.env</code> (see <code>FULL_CODE/.env.example</code>) or install the offline voice (<code>python FULL_CODE/scripts/get_voice_model.py</code>).</p>
+  {% endif %}
+  {% if not audio.problems %}<details><summary>What the audio says</summary><pre class="speech">{{ audio.text }}</pre></details>{% endif %}
+</section>
+{% endif %}
 <article class="sheet" lang="{{ lang }}">
   <header class="sheethead">
     <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>

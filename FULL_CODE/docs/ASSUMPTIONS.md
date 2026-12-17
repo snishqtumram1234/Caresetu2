@@ -16,7 +16,9 @@ and what to eat and do. Getting any of these wrong is worse than writing them cl
   stays reviewed.
 - **The inputs are structured.** The pack uses five summary styles with a closed vocabulary (DATA_NOTES.md),
   which rules handle completely.
-- **Runs anywhere.** No GPU, no network, no model download, no data leaves the machine.
+- **Runs anywhere.** The engine needs no GPU, no network and no model download, and no data leaves the
+  machine. Optional extras in the web app only: the offline translator (a download), and Hindi audio, which
+  sends the plan's medical text (no name or ids) to ElevenLabs only after the reviewer's consent tick.
 
 The price: a new hospital format needs new rules. We make that failure visible: unknown lines raise
 accounting alarms or Hindi fall-back flags. It is never silent.

@@ -271,6 +271,39 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.18 (2026-12-17): Hindi audio for the family (ElevenLabs George; offline Piper)
+
+- Listening test (outputs/listening_test/, not in git): the same 3 made-up lines in 6 voices. The user chose
+  ElevenLabs "George". Found there: Meta MMS-TTS silently changed numbers read as digits ("100.4" -> "1004",
+  "19 जून 2026" -> "1 जून 202") and dropped "Cefuroxime 500 mg". So the audio never reads digits.
+- `caresetu/speech_hi.py`:
+  - builds the speech from the approved Hindi sheet, in the sheet's order, without name, age, hospital or
+    ids;
+  - every number becomes Hindi words: decimals digit by digit, ranges, BP fractions, ½, temperatures, units;
+    a visit date is said once. The 0-99 words were checked against the Hindustani numerals table
+    (Wikipedia).
+  - `build()` parses every spoken number back and compares with the sheet, checks every drug name and every
+    code (HbA1c, D3) is spoken as written, and refuses on any error.
+- All 2,000 pack plans: 0 refused, 60,724 numbers spoken and checked; median 1,804 characters (max 2,958).
+- A bug the new tests caught before commit: codes were swapped for a numbered placeholder, whose number was
+  then turned into words, so "D3" would have been spoken as "एक". The 2,000-plan check had missed it (the
+  garbled token was not read as a number). Fixed (placeholders with no digits), and the check now also
+  verifies codes and refuses on any internal error; both faults are now tests.
+- `app/audio.py` + routes `POST /sheet/{sid}/audio`, `GET /audio/{sid}`:
+  - only for approved plans; reviewer name and PIN; ElevenLabs only with the consent tick;
+  - automatic fallback to offline Piper when ElevenLabs fails;
+  - files in `outputs/audio/<fingerprint>` (text + engine + voice), never sent twice;
+  - logged as `audio_made` (engine, sent_to_elevenlabs, characters), never the key or the text.
+- Settings: environment first, then the repository's `.env` (`FULL_CODE/.env.example` documents it; `.env` is
+  git-ignored). `requirements-audio.txt` + `scripts/get_voice_model.py` for the offline voice.
+- Tests: `test_speech_hi.py` (43, including all 200 dev plans), `test_audio.py` (10, with a fake ElevenLabs;
+  conftest stops every test from calling the real one or reading the real `.env`).
+- Live in the app:
+  - George, ElevenLabs: H2S-9U1YB63F in 9.7 s, a 2 min 17 s MP3, 1,758 characters sent.
+  - Offline: H2S-09980YDH in 13.9 s, a 3 min 12 s WAV.
+  - An unapproved plan's audio was refused (403), and the key was not in the log.
+  - The George file for H2S-9U1YB63F is kept for the demo; the approval files were restored.
+
 ## v2.17 (2026-12-17): new demo script, rehearsed in the app
 
 - `docs/DEMO_SCRIPT.md` rewritten. The old one (2026-12-16) said "no AI model", which became false with the

@@ -73,6 +73,10 @@ Terminal 2 (repository root), for part 4.
   - The medicine table: dose in digits, morning / afternoon / night ticks only where the summary gives them,
     food timing, how long.
   - The STOP box: Propranolol, with the reason from the summary.
+- **Hindi audio** (box above the sheet): press play. George reads the sheet in Hindi, numbers as words,
+  about 2 minutes. It was made before the demo (one ElevenLabs call), so it plays without Wi-Fi. Open "What
+  the audio says" and point at "एक सौ दशमलव चार": the audio never reads digits, and every spoken number was
+  checked against the sheet. "Download" gives the file for the family's phone.
 - **Switch to English**, then "Print / Save as PDF": an A4 page, plus a back page with the home advice.
 - **Week page:** a 7-day tick timetable.
   - Two ticks a day for the twice-daily inhaler.
@@ -137,7 +141,8 @@ Say the rest from the full check (`pre_submit.py`, about 4 minutes, run before e
 - The only AI model is the offline Hindi translator, for sentences the phrase bank does not know:
   - its lines pass automatic checks;
   - each one is shown to the reviewer to correct.
-- Nothing leaves the machine.
+- Nothing leaves the machine without a tick: the Hindi audio sends the plan's medical text (never the name)
+  to ElevenLabs only after the reviewer agrees, and an offline voice is the fallback.
 
 ## Questions judges may ask (honest answers)
 

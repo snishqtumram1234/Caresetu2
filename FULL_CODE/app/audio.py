@@ -1,0 +1,159 @@
+"""Hindi audio of an approved plan: ElevenLabs (cloud, chosen in our listening test) or Piper (offline).
+
+- Speaks caresetu.speech_hi.build(): the approved Hindi sheet with every number as words, no name or ids.
+- Cloud: only after the reviewer ticks consent. Settings come from the environment or the repository's .env
+  (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, ELEVENLABS_MODEL). The key is never logged or shown.
+- Offline: Piper with a Hindi voice in models/voices/ (scripts/get_voice_model.py). Used when there is no key,
+  or when the cloud call fails (no internet on stage).
+- Files: outputs/audio/<fingerprint>.<mp3|wav>. The fingerprint covers the spoken text, the engine and the
+  voice, so a changed plan never plays an old file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+import wave
+from pathlib import Path
+
+from caresetu import config
+
+AUDIO_DIR = config.OUTPUTS_DIR / "audio"
+ENV_PATH = config.ROOT / ".env"
+VOICE_DIR = config.ROOT / "models" / "voices"
+PIPER_VOICE = "hi_IN-pratham-medium"
+ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
+DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb"  # George
+DEFAULT_MODEL = "eleven_multilingual_v2"
+MAX_CHARS = 4500  # one request; longer text is sent in parts at sentence ends and joined
+
+
+class AudioError(Exception):
+    """A reason the audio could not be made, safe to show (never contains the key)."""
+
+
+def settings() -> dict:
+    """ElevenLabs settings: the environment first, then the repository's .env."""
+    file_values: dict[str, str] = {}
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                file_values[k.strip()] = v.strip().strip('"').strip("'")
+
+    def get(name: str, default: str = "") -> str:
+        return os.environ.get(name) or file_values.get(name) or default
+
+    return {
+        "key": get("ELEVENLABS_API_KEY"),
+        "voice": get("ELEVENLABS_VOICE_ID", DEFAULT_VOICE),
+        "model": get("ELEVENLABS_MODEL", DEFAULT_MODEL),
+    }
+
+
+def cloud_ready() -> bool:
+    return bool(settings()["key"])
+
+
+def offline_ready() -> bool:
+    if not (VOICE_DIR / f"{PIPER_VOICE}.onnx").exists():
+        return False
+    try:
+        import piper  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def fingerprint(text: str, engine: str) -> str:
+    voice = f"{settings()['voice']}|{settings()['model']}" if engine == "cloud" else PIPER_VOICE
+    return hashlib.sha256(f"{engine}|{voice}|{text}".encode("utf-8")).hexdigest()[:24]
+
+
+def path_for(text: str, engine: str) -> Path:
+    return AUDIO_DIR / (fingerprint(text, engine) + (".mp3" if engine == "cloud" else ".wav"))
+
+
+def existing(text: str) -> tuple[Path, str] | None:
+    """The audio already made for exactly this text, cloud first."""
+    for engine in ("cloud", "offline"):
+        p = path_for(text, engine)
+        if p.exists() and p.stat().st_size > 0:
+            return p, engine
+    return None
+
+
+def _parts(text: str) -> list[str]:
+    out, cur = [], ""
+    for sentence in re.split(r"(?<=[।.!?\n])\s*", text):
+        if cur and len(cur) + len(sentence) + 1 > MAX_CHARS:
+            out.append(cur)
+            cur = ""
+        cur = f"{cur} {sentence}".strip()
+    return out + ([cur] if cur else [])
+
+
+def _eleven(text: str) -> bytes:
+    s = settings()
+    if not s["key"]:
+        raise AudioError("No ElevenLabs key is set (ELEVENLABS_API_KEY in the environment or .env).")
+    audio = b""
+    for part in _parts(text):
+        body = json.dumps({"text": part, "model_id": s["model"], "language_code": "hi"}).encode("utf-8")
+        req = urllib.request.Request(
+            ELEVEN_URL.format(voice=s["voice"]),
+            data=body,
+            headers={"xi-api-key": s["key"], "Content-Type": "application/json", "Accept": "audio/mpeg"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                audio += r.read()
+        except urllib.error.HTTPError as e:
+            raise AudioError(f"ElevenLabs refused the request (HTTP {e.code}).") from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise AudioError("ElevenLabs could not be reached (no internet?).") from None
+    if len(audio) < 1000:
+        raise AudioError("ElevenLabs returned no audio.")
+    return audio
+
+
+def _piper(text: str, out: Path) -> None:
+    if not offline_ready():
+        raise AudioError("The offline voice is not installed (scripts/get_voice_model.py).")
+    from piper import PiperVoice
+
+    voice = PiperVoice.load(str(VOICE_DIR / f"{PIPER_VOICE}.onnx"))
+    with wave.open(str(out), "wb") as w:
+        voice.synthesize_wav(text, w)
+
+
+def make(text: str, engine: str) -> tuple[Path, str, str | None]:
+    """Make (or reuse) the audio. -> (file, engine used, note). Cloud falls back to offline when it fails
+    and the offline voice is installed; the note then says why."""
+    found = existing(text)
+    if found:
+        return found[0], found[1], None
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    note = None
+    if engine == "cloud":
+        try:
+            audio = _eleven(text)
+            out = path_for(text, "cloud")
+            tmp = out.with_suffix(".part")
+            tmp.write_bytes(audio)
+            tmp.replace(out)
+            return out, "cloud", None
+        except AudioError as e:
+            if not offline_ready():
+                raise
+            note = f"{e} Made with the offline voice instead."
+    out = path_for(text, "offline")
+    tmp = out.with_suffix(".part")
+    _piper(text, tmp)
+    tmp.replace(out)
+    return out, "offline", note

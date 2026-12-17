@@ -1,0 +1,2 @@
+# Optional: offline Hindi voice for the web app audio (see scripts/get_voice_model.py)
+piper-tts

@@ -20,19 +20,20 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # FULL_CODE on the path when started from anywhere
 
-from caresetu import config, mt_hi, writer_hi  # noqa: E402
+from caresetu import config, mt_hi, speech_hi, writer_hi  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
-from . import reviewers, views  # noqa: E402
+from . import audio, reviewers, views  # noqa: E402
 
 MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
 MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
@@ -342,14 +343,114 @@ def edit(sid: str, text: str = Form(...), reviewer: str = Form(""), pin: str = F
     return RedirectResponse(f"/review/{new}", status_code=303)
 
 
+AUDIO_MESSAGES = {
+    "made": "Audio made. Play it here, or download it to send to the family's phone.",
+    "fallback": "ElevenLabs could not be used, so the audio was made with the offline voice.",
+    "consent": "Not made: tick the box to agree that the plan's text is sent to ElevenLabs.",
+    "not-approved": "Not made: the plan must be approved first.",
+    "check": "Not made: the spoken numbers did not match the sheet. Nothing was sent.",
+    "failed": "Not made: the voice service failed. Nothing was saved.",
+    "name": "Not made: type the reviewer's name.",
+    **{f"reviewer-{k}": f"Not made. {v}" for k, v in REFUSED.items()},
+}
+
+
+def _audio_state(sid: str, res, message: str) -> dict:
+    """What the sheet's audio box shows (Hindi sheet, approved plans only)."""
+    text, problems = speech_hi.build(views.sheet_model(res, "hi"))
+    found = None if problems else audio.existing(text)
+    return {
+        "cloud": audio.cloud_ready(),
+        "offline": audio.offline_ready(),
+        "engine": found[1] if found else None,
+        "text": text,
+        "problems": problems,
+        "message": AUDIO_MESSAGES.get(message, ""),
+        "pin_needed": reviewers.enabled(),
+    }
+
+
+@app.post("/sheet/{sid}/audio")
+async def make_audio(request: Request, sid: str):
+    """Make the Hindi audio of an approved plan. Needs the reviewer (and PIN); the cloud voice also needs the
+    consent tick. Logged without the PIN, the key or the text."""
+    res = _result(sid)
+    form = await request.form()
+    back = f"/sheet/{sid}?lang=hi&audio="
+    if not is_approved(sid):
+        return RedirectResponse(back + "not-approved", 303)
+    reviewer, why = _reviewer(form, sid)
+    if not reviewer:
+        return RedirectResponse(back + ("name" if why == "name" else "reviewer-" + why), 303)
+    engine = "cloud" if form.get("engine") == "cloud" else "offline"
+    if engine == "cloud" and not form.get("consent"):
+        return RedirectResponse(back + "consent", 303)
+    text, problems = speech_hi.build(views.sheet_model(res, "hi"))
+    if problems:
+        _log(
+            {
+                "action": "audio_refused",
+                "summary_id": sid,
+                "reviewer": reviewer,
+                "why": "check",
+                "time": _now(),
+            }
+        )
+        return RedirectResponse(back + "check", 303)
+    try:
+        path, used, note = await run_in_threadpool(audio.make, text, engine)
+    except audio.AudioError as e:
+        _log(
+            {"action": "audio_failed", "summary_id": sid, "reviewer": reviewer, "why": str(e), "time": _now()}
+        )
+        return RedirectResponse(back + "failed", 303)
+    _log(
+        {
+            "action": "audio_made",
+            "summary_id": sid,
+            "reviewer": reviewer,
+            "engine": used,
+            "sent_to_elevenlabs": used == "cloud",
+            "characters": len(text),
+            "speech_sha256": _sha(text),
+            "note": note,
+            "time": _now(),
+        }
+    )
+    return RedirectResponse(back + ("fallback" if note else "made"), 303)
+
+
+@app.get("/audio/{sid}")
+def get_audio(sid: str, download: int = 0):
+    """The audio file, only for an approved plan and only if it was made from today's exact text."""
+    if not is_approved(sid):
+        raise HTTPException(status_code=403, detail="The plan is not approved.")
+    text, problems = speech_hi.build(views.sheet_model(_result(sid), "hi"))
+    found = None if problems else audio.existing(text)
+    if not found:
+        raise HTTPException(status_code=404, detail="No audio has been made for this plan yet.")
+    path, engine = found
+    ext = path.suffix
+    return FileResponse(
+        path,
+        media_type="audio/mpeg" if ext == ".mp3" else "audio/wav",
+        filename=f"care-plan-hindi{ext}" if download else None,
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
 @app.get("/sheet/{sid}", response_class=HTMLResponse)
-def sheet(request: Request, sid: str, lang: str = "hi", part: str = "all"):
+def sheet(
+    request: Request, sid: str, lang: str = "hi", part: str = "all", msg: str = Query("", alias="audio")
+):
     """The fridge sheet: page 1 (front) holds warnings, medicines, stops, pending tests and visits; the back
     page holds the home advice and word meanings. part=front prints the 1-page sheet only."""
     lang = "en" if lang == "en" else "hi"
     res = _result(sid)
     ctx = views.sheet_model(res, lang)
-    ctx.update({"sid": sid, "approved": is_approved(sid), "info": APPROVAL_INFO.get(sid, {}), "part": part})
+    approved = is_approved(sid)
+    ctx.update({"sid": sid, "approved": approved, "info": APPROVAL_INFO.get(sid, {}), "part": part})
+    ctx["audio"] = _audio_state(sid, res, msg) if (approved and lang == "hi") else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
 
 

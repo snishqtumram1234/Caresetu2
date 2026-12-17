@@ -18,3 +18,21 @@ def _no_real_reviewer_list(monkeypatch, tmp_path):
         return
     monkeypatch.setattr(reviewers, "REVIEWERS_PATH", tmp_path / "reviewers.json")
     reviewers._FAILS.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_audio(monkeypatch, tmp_path):
+    """Tests never call ElevenLabs, never read the real .env or key, and write audio only to a temp folder."""
+    try:
+        from app import audio
+    except ImportError:
+        return
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    monkeypatch.setattr(audio, "ENV_PATH", tmp_path / "no.env")
+    monkeypatch.setattr(audio, "AUDIO_DIR", tmp_path / "audio")
+    monkeypatch.setattr(audio, "VOICE_DIR", tmp_path / "voices")
+
+    def no_network(text):
+        raise AssertionError("a test tried to call ElevenLabs")
+
+    monkeypatch.setattr(audio, "_eleven", no_network)

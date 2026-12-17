@@ -97,6 +97,19 @@ Afterwards the app runs offline with `ctranslate2` and `sentencepiece` only. To 
 Without the model, everything works the same, except that an advice line with no known Hindi is kept in English
 inside the Hindi plan and flagged for the reviewer to translate.
 
+### 3. Hindi audio (optional, only for the web app)
+
+The approved Hindi sheet can be turned into an audio file for the family's phone. Two voices, either or both:
+- **ElevenLabs (cloud; voice "George", chosen in our listening test).** Copy `FULL_CODE/.env.example` to `.env`
+  in the repository root and put your key in it (or set `ELEVENLABS_API_KEY`). `.env` is in `.gitignore`.
+- **Piper (offline; Hindi voice "pratham", about 64 MB, CC-BY-NC-SA).** Used when there is no key, and
+  automatically when ElevenLabs cannot be reached:
+  ```
+  pip install -r FULL_CODE/requirements-audio.txt
+  python FULL_CODE/scripts/get_voice_model.py
+  ```
+Without either, the audio box says how to set one up; nothing else changes.
+
 ## Run it
 
 Regenerate the test submission (300 lines, validated against the official format and translation checks):
@@ -182,7 +195,14 @@ the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approva
    hospital's emergency phone number when the summary gives one. "Print / Save as PDF" prints page 1 (the
    sheet) and a back page with the home advice; "Print the 1-page sheet only" leaves the back page out.
    "Listen" reads the plan aloud with the browser's own voice; if the computer has no Hindi voice, the page
-   says so instead of reading Hindi with an English voice. The week page is a 7-day tick timetable that stops
+   says so instead of reading Hindi with an English voice. **Hindi audio for the family:** on the approved Hindi
+   sheet, the reviewer makes an audio file (name and PIN; for ElevenLabs also a consent tick), plays it, and
+   downloads it to send to the family's phone.
+   - It speaks the sheet itself, in its order, with **every number as Hindi words** ("100.4" becomes
+     "एक सौ दशमलव चार"); a voice reading digits can change them. Each spoken number is parsed back and must
+     equal the sheet's, or no audio is made.
+   - The patient's name, age, hospital and ids are never in it. "What the audio says" shows the exact text.
+   - The file is tied to that exact text: a changed plan needs new audio, and an unapproved plan has none. The week page is a 7-day tick timetable that stops
    at the end of each course and shows each taper dose by day.
 
 **Translator speed.** The app loads the translator in the background when it starts; the home page shows
@@ -282,6 +302,10 @@ These are honest limits of a hackathon tool built on synthetic data:
   would need real sign-in (for example its own staff login), HTTPS and a tamper-proof audit store.
 - **Translator licence.** It is non-commercial (CC-BY-NC 4.0). A real deployment would need a model with a
   commercial licence.
+- **Hindi audio.** ElevenLabs is a cloud service: the plan's medical text (never the name or ids) leaves the
+  computer, only after the reviewer's consent tick. A hospital would need a data agreement with it, or the
+  offline voice. Its pronunciation of drug names and numbers has been listened to on test lines only, not
+  checked by a native speaker on every plan. The offline file is a WAV (about 8 MB for 3 minutes).
 - **Not medical advice.** Every plan must be checked by the treating clinician (see
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 
@@ -293,6 +317,8 @@ More: `FULL_CODE/docs/ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `D
 - **Optional translator:** ctranslate2 and sentencepiece, plus torch, transformers and huggingface_hub for the
   one-time conversion.
 - **Translator model:** Meta NLLB-200 distilled 1.3B (CC-BY-NC 4.0).
+- **Hindi audio (optional):** ElevenLabs text-to-speech API (voice George, eleven_multilingual_v2); offline
+  Piper (`piper-tts`) with the rhasspy "hi_IN-pratham-medium" voice (CC-BY-NC-SA 4.0).
 - **Glossary and drug reference:** from the official pack only; no outside clinical data.
 - **Built with an AI coding assistant** (Claude Code). The build rules and work plan it followed are in
   `FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).

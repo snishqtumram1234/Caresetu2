@@ -53,8 +53,22 @@ that do not look like the pack.
   every line with the official scorer's rules (`selfcheck.py`, `check_all.py`).
 - Rewording never adds a number or a drug name: enforced in code and unit-tested.
 - Each Hindi phrase-bank entry has exactly the numbers of its English sentence (unit test over the whole bank).
+- Hindi audio never reads digits: every number becomes Hindi words, is parsed back, and must equal the sheet's
+  number, or no audio is made (`speech_hi.py`; all 2,000 pack plans: 60,724 numbers, 0 refused). Codes such as
+  HbA1c stay as written. A planted fault (decimals dropped) is caught in the tests.
+
+## Hindi audio and data leaving the computer
+
+- Audio exists only for an approved plan, is made by a listed reviewer (with PIN), and is tied to that exact
+  text: a changed plan cannot play old audio.
+- The cloud voice (ElevenLabs) is used only after the reviewer ticks consent. It receives the plan's medical
+  text, never the name, age, hospital or ids. The log records who made it and whether it was sent; never the
+  key or the text.
+- Without internet or a key, an offline voice (Piper) makes the audio on the computer.
 
 ## Limits we state openly
+
+- The audio's pronunciation has been heard on test lines only; no native speaker has checked whole plans.
 
 - Rules are fitted to this pack's five summary styles; a new format needs new rules.
 - Hindi is a phrase bank for every pack sentence; new sentences use an offline translator behind automatic
