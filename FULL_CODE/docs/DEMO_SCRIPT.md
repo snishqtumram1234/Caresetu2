@@ -1,46 +1,166 @@
-# DEMO SCRIPT — 5 minutes
+# DEMO SCRIPT: 5 minutes
 
-Before the demo (repo root, venv active, pack unpacked):
+Two summaries:
+- **H2S-9U1YB63F**, from the official pack (dev). Asthma: two inhalers, an SOS reliever with a daily
+  maximum, a 4-step prednisolone taper and a STOP line. It reads with no flags.
+- **`docs/demo_new_summary.txt`**, made up by us in a terse style that the pack never uses. It shows what
+  happens with a summary the engine has never seen.
+
+All patients are synthetic.
+
+## Before the day (once)
+
+1. Add the reviewer who will click Approve (a 4 to 8 digit PIN, asked twice, never shown):
+   ```
+   python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"
+   ```
+   Without a list, the app runs in demo mode and accepts any name. The PIN part of the demo then cannot be
+   shown.
+2. Check the translator is installed: the home page says "Offline translator: ready". If it says "not
+   installed", see README "Get the offline translator". Without it, part 3 shows English lines in the Hindi
+   plan instead of machine lines.
+3. Hindi voice. This laptop has no Hindi voice (Windows: Settings > Time & language > Speech > Add voices >
+   Hindi). Without one, "Listen" on the Hindi sheet says there is no Hindi voice: demo Listen in English, or
+   skip it.
+4. Rehearse the whole script once. This fills the translator cache, so the new summary opens in about
+   2 seconds instead of about 20.
+
+## 15 minutes before
+
+Terminal 1 (repository root, venv active):
 ```
+python FULL_CODE/scripts/demo_reset.py
 cd FULL_CODE
 python -m uvicorn app.main:app --port 8000
 ```
-Open http://localhost:8000 in a browser. Use **H2S-9U1YB63F** (a dev summary: two inhalers, an SOS reliever
-with a daily maximum, a prednisolone taper, a STOP line, a chest-clinic follow-up).
+- `demo_reset.py` moves the rehearsal's approvals and Hindi corrections into `outputs/demo_backup/`. Every
+  plan is then locked again and every machine Hindi line is shown again. Nothing is deleted.
+- Wait for "Offline translator: ready" on http://localhost:8000.
 
-## 0:00 – 0:40 · The problem
-- A discharge summary is written for doctors: `Inhaler Budesonide + Formoterol (6/200 mcg) 2 puffs twice daily…`,
-  `Tablet Prednisolone (Wysolone) 40 mg once daily in the morning for 3 days, then 30 mg … then stop`.
-- The patient goes home with it and must get every dose right, in their own language.
-- CareSetu's rule: never add, drop or change a medical instruction. Faithfulness first, then plain words.
+Browser tabs:
+1. http://localhost:8000/review/H2S-9U1YB63F
+2. http://localhost:8000 (home page; copy `docs/demo_new_summary.txt` to the clipboard)
 
-## 0:40 – 2:00 · Review screen (`/review/H2S-9U1YB63F`)
-- Left: the source. Medicine lines are green, the STOP line is red.
-- Right: each medicine with its source line underneath. Point at the taper: every step's dose is shown.
-- The top box lists flags and alarms. This summary has none; show that the sheet stays locked until the
-  clinician ticks "I have compared every medicine…".
-- Optional: paste a broken summary on the home page to show a flag or alarm on the review screen.
+Terminal 2 (repository root), for part 4.
 
-## 2:00 – 3:15 · Fridge sheet (`/sheet/H2S-9U1YB63F?lang=hi`)
-- Red box first: the danger signs, in Hindi, with a space for the hospital phone number.
-- Medicine table: colour dot (match it to the packet), dose in Latin digits, morning / afternoon / night ticks
-  only where the summary gives them, food timing, how long.
-- STOP box: Propranolol 10 mg, with the reason from the summary (it can tighten the airways).
-- Click **Listen**: the browser reads the Hindi plan aloud (hi-IN voice if installed).
-- Switch to English. Click **Print / Save as PDF** to show the A4 page.
+## 0:00 to 0:30 · The problem
 
-## 3:15 – 3:45 · Week timetable (`/week/H2S-9U1YB63F?lang=hi`)
-- 7-day tick boxes: two a day for the twice-daily inhaler. The SOS reliever is listed separately ("only when needed").
+- A discharge summary is written for doctors, for example:
+  - `Tablet Prednisolone (Wysolone) 40 mg once daily … for 3 days, then 30 mg … then stop`;
+  - `T Pan 40 1-0-0 ac x5d`.
+- The patient goes home with it and must get every dose right, in Hindi, often with low literacy.
+- Our rule: never add, drop or change a medicine, dose, frequency, duration or instruction. When unsure, do
+  not guess: flag it for the clinician.
 
-## 3:45 – 4:40 · Does it work? (terminal, repo root)
+## 0:30 to 1:45 · Review a pack summary (tab 1)
+
+- **Source and plan side by side.**
+  - Left: the source. Medicine lines are green, and the STOP line is red.
+  - Right: each medicine has its source line underneath.
+  - Point at the taper: all four steps, 40, 30, 20 and 10 mg, for 12 days.
+- **The sheet is locked.**
+  - There are no flags on this summary.
+  - The fridge sheet still stays locked until the clinician ticks "I have compared every medicine…".
+- **Approve.** Type the name and the PIN.
+  - First type a wrong PIN: "Not saved. Wrong PIN". Then the right one.
+  - The approval is saved under the listed name. Every approval and refusal goes to a log; the PIN never
+    does.
+
+## 1:45 to 2:45 · Fridge sheet and week (buttons on the review page)
+
+- **Sheet, Hindi.**
+  - The red box first: danger signs, in Hindi.
+  - The medicine table: dose in digits, morning / afternoon / night ticks only where the summary gives them,
+    food timing, how long.
+  - The STOP box: Propranolol, with the reason from the summary.
+- **Switch to English**, then "Print / Save as PDF": an A4 page, plus a back page with the home advice.
+- **Week page:** a 7-day tick timetable.
+  - Two ticks a day for the twice-daily inhaler.
+  - The taper day by day: 40, 40, 40, 30, 30, 30, 20 mg.
+  - The SOS inhaler is listed apart, "only when needed", with its daily maximum.
+
+## 2:45 to 4:00 · A summary it has never seen (tab 2)
+
+Paste `docs/demo_new_summary.txt` and press "Build care plan". The first time this took 14 seconds in the
+rehearsal (the page says it can take up to 30); after a rehearsal it is about 2 seconds.
+
+- **Shorthand read correctly:**
+  - `T Cefuroxime 500 1-0-1 x5d` becomes Cefuroxime 500 mg, twice a day, 5 days.
+  - `T Pan 40 1-0-0 ac x5d` becomes Pantoprazole 40 mg, before food.
+  - `T Shelcal 500 … x 6 mo` becomes 180 days.
+  - `Stop: T Aspirin 75` goes in the STOP box.
+- **Three items the clinician must tick:**
+  - Headings not recognised: the line model placed the "Red flags" line; check it.
+  - "Suture removal after 7 days at nearest PHC" has no date. It is shown to the patient as written; no date
+    is invented.
+  - "Post LSCS day 4" has no Hindi yet.
+- **Correct the translator.** The box "Hindi made by the offline translator" shows each machine line next to
+  its English.
+  - The translator wrote "लाल झंडेः …" for "Red flags": literally red cloth flags.
+  - Change the start to "खतरे के लक्षण: …" and keep the rest.
+  - Type the name and PIN in that box and press "Save my corrections". The box now shows 4 lines, not 5.
+  - In the "Hindi not known yet" box, type "सिज़ेरियन ऑपरेशन के बाद दिन 5" for "Post LSCS day 4", with the
+    name and PIN, and press "Save the Hindi". It is refused: "Not saved: the Hindi must keep exactly the same
+    numbers as the English". Change 5 to 4 and save again: accepted, and that item leaves the list.
+- **What happens on Save:**
+  - The approval is withdrawn: the Hindi changed, so the plan must be approved again.
+  - The correction is saved with the reviewer's name and the machine line it replaced, and used for every
+    later summary.
+- Tick the 2 items left and the final box, then approve. Open "Fridge sheet (Hindi)":
+  - the danger box now starts "खतरे के लक्षण";
+  - the suture line is under the visits.
+  - The diagnosis is in the full Hindi plan on the review page; the fridge sheet shows actions only.
+
+## 4:00 to 4:40 · Does it work? (terminal 2)
+
 ```
-python evaluate.py --submission dev_predictions.jsonl --truth data/dev_fact_key.jsonl
+python FULL_CODE/scripts/pre_submit.py --quick
 ```
-- Dev 200: PRIMARY 1.0000, 0 hard penalties, every Hindi text passes (baseline: 0.5198, 79 summaries penalised).
-- `python FULL_CODE/scripts/check_all.py`: all 2,000 summaries, 0 crashes, 0 alarms.
-- Honest note (SCORES.md): the rules fit this pack's five summary styles. Unknown lines are flagged, never
-  dropped.
+About 35 seconds. It shows (translator off, as for the judges):
+- lint clean;
+- the 300 test lines are identical to the committed submission;
+- **dev PRIMARY 1.0000**, 0 hard penalties, 0 translations failing.
 
-## 4:40 – 5:00 · Responsibility
-- Clinician-assisting only, with an approval gate, flags and an escalation box on every sheet.
-- Deterministic rules: no AI model, no data leaves the machine, every number traceable to its source line.
+Say the rest from the full check (`pre_submit.py`, about 4 minutes, run before every commit):
+- 703 tests;
+- all 2,000 pack summaries with 0 crashes and 0 alarms;
+- the official baseline scores 0.52 on dev.
+
+## 4:40 to 5:00 · Responsibility
+
+- Clinician-assisting, never replacing:
+  - nothing is printed until a listed reviewer approves;
+  - every doubt is a flag that must be ticked;
+  - every sheet carries a danger-signs box and the emergency line.
+- Medicines, doses and dates come from rules, never from a model. Every number is traceable to its source
+  line.
+- The only AI model is the offline Hindi translator, for sentences the phrase bank does not know:
+  - its lines pass automatic checks;
+  - each one is shown to the reviewer to correct.
+- Nothing leaves the machine.
+
+## Questions judges may ask (honest answers)
+
+- **"Is this hard-coded to the pack?"**
+  - The rules were written from the pack's five styles, and never from answer keys or summary ids.
+  - New styles are tested with six stress summaries we wrote; all six are read correctly.
+  - A line the rules do not know is flagged, never guessed.
+- **"Is the Hindi checked by a native speaker?"**
+  - No. It passes the official translation checks and our own checks.
+  - Every machine line is shown to the reviewer, and the reviewer's corrections are kept.
+- **"Is the PIN secure?"**
+  - It is a demo safeguard: a salted hash, and a lockout after 5 wrong tries.
+  - It is not hospital sign-in: there are no accounts and no HTTPS, and the files can be edited. A hospital
+    would use its own login.
+- **"What if a summary has no headings?"**
+  - The line model places the lines and raises a flag.
+  - Advice lines with no heading at all can land among the medicines. They raise alarms and the plan is
+    locked; the clinician adds the heading under "Correct the source text and run again".
+- **"Licence?"** The translator (NLLB-200) is CC-BY-NC: fine for this demo, but not for commercial use.
+
+## If something goes wrong on stage
+
+- **Translator slow or missing:** the plan still opens. The Hindi keeps those lines in English and flags
+  them, so show that instead.
+- **A plan is already approved from the rehearsal:** stop the app, run `demo_reset.py`, start the app again.
+- **App will not start:** show `docs/SCORES.md` and the saved pages in `outputs/app_pages/`.

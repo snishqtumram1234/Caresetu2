@@ -161,6 +161,10 @@ python FULL_CODE/scripts/add_reviewer.py --list
   lock that name for 5 minutes.
 - Without a list (a fresh clone), the app runs in demo mode: any name is accepted, and the review page says so.
 
+**Demo.** `FULL_CODE/docs/DEMO_SCRIPT.md` is a 5-minute script, rehearsed in the app. Before each run, stop
+the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approvals and reviewer Hindi to
+`outputs/demo_backup/` (nothing is deleted), so every plan starts locked again.
+
 1. **Load a summary.** Pick a pack summary id, open a random sample, or paste any summary.
 2. **Review.** The source and the plan are shown side by side. Every flag says what the engine was unsure of and
    why. If the offline translator made any Hindi line, a box lists each one next to its English, in an edit

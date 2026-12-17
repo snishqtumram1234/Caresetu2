@@ -271,6 +271,31 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.17 (2026-12-17): new demo script, rehearsed in the app
+
+- `docs/DEMO_SCRIPT.md` rewritten. The old one (2026-12-16) said "no AI model", which became false with the
+  offline translator, and had no PIN, no Hindi correction and no pre-submission check. The new one covers:
+  - a pack summary (H2S-9U1YB63F: taper, STOP, SOS maximum), with a wrong PIN, then the right one;
+  - a made-up summary in a style the pack never uses (`docs/demo_new_summary.txt`): shorthand, 3 flags, and a
+    real machine-Hindi slip ('लाल झंडे' for 'Red flags') corrected live;
+  - the quick pre-submission check (35 s);
+  - prepared answers to likely questions, and what to do if something fails.
+- `scripts/demo_reset.py` (+2 tests): moves `approvals.json` and `hindi_memory.json` to
+  `outputs/demo_backup/<time>/` so a rehearsal does not spoil the real demo. Keeps the reviewer list, the log
+  and the translator cache.
+- Rehearsed step by step in the running app with a temporary reviewer. Every step behaved as the script says;
+  the script was corrected where it did not:
+  - there are two Hindi Save buttons;
+  - the fridge sheet shows no diagnosis;
+  - the week page shows the taper day by day;
+  - the first paste took 14 s.
+  The wrong PIN, and a Hindi line with a wrong number, were both refused. Afterwards the test reviewer, the
+  rehearsal's approvals and Hindi were removed, and the app's files restored byte for byte.
+- Found while preparing it, NOT fixed: advice lines with no heading at all (e.g. 'Do not lift heavy weights
+  for 6 weeks' straight after the medicines) land in the medicine section. They raise alarms and lock the plan
+  (safe), but they are not on the patient's sheet until the reviewer adds a heading with "Correct the source
+  text and run again". The demo summary gives them an "Advice:" heading.
+
 ## v2.16 (2026-12-17): three silent cases now shown and flagged (A, B, C)
 
 Found by probing with lines the pack never uses. Before this, each was silent:
