@@ -294,6 +294,9 @@ and 2 were flagged with a wrong or missing value. Both are now read correctly (6
 - The stress expectation for #3 named the iron tablet 'ferrous sulphate', an ID the drug reference does not
   have; it now uses the reference's ID 'ferrous sulphate + folic acid'. The expected values did not change, and a
   new test checks that no text says 'folic'.
+- One older test (`test_formats.py`) required the 'several medicines on one line' alarm for the exact line
+  that is now split. It was replaced by a stricter one: the line must give both medicines with their own
+  durations and a review flag, and a new test keeps the alarm for medicines joined by 'and' (not split).
 - New `tests/test_stress_formats.py` (23 tests) runs all six stress summaries on every test run (before, only
   `scripts/ml_stress.py` did).
 - Proof: on the 2,000 pack summaries, 0 plans, 0 output lines, 0 accounting results and 0 section splits

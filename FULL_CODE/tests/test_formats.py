@@ -62,10 +62,23 @@ def plan(text: str):
     return process("FORMAT-TEST", text)
 
 
-def test_two_medicines_on_one_line_raise_an_alarm():
+def test_two_medicines_on_one_line_are_split_and_still_reviewed():
+    """v2.14: split at the ',' (each part has its own drug and amount); before, only an alarm."""
     r = plan(
         "DISCHARGE MEDICATIONS:\n"
         "1. Tab. Thyronorm 50 mcg OD lifelong, Tab. Ferrous sulphate 200 mg OD x 3 months\n"
+        "\nFOLLOW UP:\n- Medicine OPD on 2026-04-10\n"
+    )
+    by = {m.generic: m for m in r.plan.medicines}
+    assert by["levothyroxine"].duration_type == "lifelong"
+    assert by["ferrous sulphate + folic acid"].duration_days == 90
+    assert "several_medicines_split" in [f.code for f in r.flags]  # the plan stays locked for review
+
+
+def test_two_medicines_joined_by_and_still_raise_an_alarm():
+    r = plan(
+        "DISCHARGE MEDICATIONS:\n"
+        "1. Tab. Thyronorm 50 mcg OD lifelong and Tab. Ferrous sulphate 200 mg OD x 3 months\n"
         "\nFOLLOW UP:\n- Medicine OPD on 2026-04-10\n"
     )
     assert "several_medicines_on_one_line" in [a["type"] for a in r.accounting["alarms"]]
