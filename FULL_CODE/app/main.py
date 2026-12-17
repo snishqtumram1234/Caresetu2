@@ -14,6 +14,8 @@ import json
 import random
 import re
 import sys
+import threading
+from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -26,13 +28,31 @@ from fastapi.templating import Jinja2Templates
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # FULL_CODE on the path when started from anywhere
 
-from caresetu import config, writer_hi  # noqa: E402
+from caresetu import config, mt_hi, writer_hi  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
 from . import views  # noqa: E402
 
-app = FastAPI(title="CareSetu 2.0")
+MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
+MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
+
+
+def _warm_translator() -> None:
+    MT_STATUS["state"] = "loading"
+    MT_STATUS["saved"] = mt_hi.use_disk_cache(MT_CACHE_PATH)
+    secs = mt_hi.warm_up()
+    MT_STATUS.update(state="not installed" if secs is None else "ready", seconds=secs)
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    """At start-up, load the optional translator in the background, so the first pasted summary need not."""
+    threading.Thread(target=_warm_translator, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="CareSetu 2.0", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
@@ -158,7 +178,7 @@ def index(request: Request):
     return templates.TemplateResponse(
         request,
         "index.html",
-        {"splits": {k: v[:200] for k, v in _splits().items()}, "n_total": len(_summaries())},
+        {"splits": {k: v[:200] for k, v in _splits().items()}, "n_total": len(_summaries()), "mt": MT_STATUS},
     )
 
 

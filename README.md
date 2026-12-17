@@ -166,8 +166,16 @@ Open http://localhost:8000.
    says so instead of reading Hindi with an English voice. The week page is a 7-day tick timetable that stops
    at the end of each course and shows each taper dose by day.
 
-The first pasted summary that needs the translator takes about 20–30 seconds while the model loads; later ones
-are faster.
+**Translator speed.** The app loads the translator in the background when it starts; the home page shows
+"Offline translator: loading…", "ready" or "not installed".
+- A summary with about 12 advice sentences the phrase bank does not know takes about 20–25 seconds on a laptop
+  CPU. That is the translating and its checks, not the loading: more CPU threads did not make it faster.
+- Every checked result is saved in `outputs/mt_cache.json` (only by the web app), so a sentence is never
+  translated twice, even after a restart. The same summary pasted again: 23.2 s the first time, 2.1 s after a
+  restart.
+- The saved results are thrown away automatically when the translator's checks, its glossary or the model
+  change.
+- For a demo, paste each summary you will show once beforehand.
 
 ## How it works
 

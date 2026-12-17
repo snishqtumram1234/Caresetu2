@@ -271,6 +271,23 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.13 (2026-12-17): translator warm-up, saved translations, and a "translating" message
+
+- Measured first (summary 2, 12 machine lines): first paste 25.2 s without a warm-up, 21.6 s after one. Loading
+  the model is only about 3-5 s; the rest is translating (4 candidates per line, hint retries,
+  back-translation). intra_threads 4 / 8 / 12 / 16 gave 21.9 / 20.3 / 20.6 / 23.6 s with identical Hindi, so
+  more threads were not used.
+- The web app loads the translator in a background thread at start-up (FastAPI lifespan) and shows its state
+  on the home page.
+- Checked results (and refusals) are saved in `outputs/mt_cache.json`, keyed by a hash of `mt_hi.py`,
+  `mt_glossary.py` and the model size, so a gate, glossary or model change discards them. Only the web app sets
+  this file; command-line runs and tests never read or write it. A lock makes the warm-up and requests take
+  turns.
+- The paste form says that new sentences can take up to 30 seconds, and disables the button while it works.
+- Proof in the running app: first paste of summary 2 23.2 s; after a restart, the same paste 2.1 s with the
+  same 12 machine lines; the 12 saved lines are identical to the translator's output before this change.
+  New `tests/test_mt_cache.py` (6 tests, translator faked).
+
 ## v2.12 (2026-12-17): one pre-submission check command
 
 - `scripts/pre_submit.py` runs lint, tests, the committed test file, a fresh run of the 300 test lines compared

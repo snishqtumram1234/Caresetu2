@@ -20,8 +20,12 @@ the line stays in English and is flagged for a human:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -128,6 +132,9 @@ def model_dir() -> Path:
     return Path(os.environ.get("CARESETU_MT_DIR") or config.ROOT / "models" / "nllb_ct2")
 
 
+_LOCK = threading.RLock()  # one translation at a time (the app's warm-up thread and its requests)
+
+
 @lru_cache(maxsize=1)
 def _engine():
     """(translator, sentencepiece) or None when the model or the libraries are not installed."""
@@ -223,12 +230,64 @@ def quick_problem(en: str, hi: str) -> str | None:
 
 
 _CACHE: dict[str, str | None] = {}  # English -> checked Hindi, or None if refused
+_DISK: Path | None = None  # set by the web app only; the command-line runs never read or write it
+
+
+def _cache_version() -> str:
+    """Changes with the gate code, the glossary or the model, so an old saved result is never reused."""
+    h = hashlib.sha256()
+    here = Path(__file__).resolve().parent
+    for name in ("mt_hi.py", "mt_glossary.py"):
+        h.update((here / name).read_bytes())
+    m = model_dir() / "model.bin"
+    h.update(str(m.stat().st_size if m.exists() else 0).encode())
+    return h.hexdigest()[:16]
+
+
+def use_disk_cache(path: Path) -> int:
+    """Keep checked results in `path` across restarts (web app). Returns how many were loaded."""
+    global _DISK
+    with _LOCK:
+        _DISK = path
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        if saved.get("version") != _cache_version():
+            return 0  # made by another gate, glossary or model: translate again
+        _CACHE.update({en: hi for en, hi in saved.get("lines", {}).items() if en not in _CACHE})
+        return len(saved.get("lines", {}))
+
+
+def _save_disk() -> None:
+    if _DISK is None:
+        return
+    _DISK.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _DISK.with_suffix(".tmp")
+    data = {"version": _cache_version(), "lines": _CACHE}
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
+    tmp.replace(_DISK)
+
+
+def warm_up() -> float | None:
+    """Load the model and run one line, so the first real summary does not wait for it. Seconds, or None."""
+    t = time.time()
+    with _LOCK:
+        if not available():
+            return None
+        _run_n(["Keep the wound clean and dry"], SRC, TGT, 1)
+    return time.time() - t
 
 
 def translate(sentences: list[str]) -> dict[str, str]:
     """English -> checked Hindi for the sentences that pass the gate; the others are left out. One batch."""
     if not sentences or not available():
         return {}
+    with _LOCK:
+        return _translate(sentences)
+
+
+def _translate(sentences: list[str]) -> dict[str, str]:
     todo = [s for s in dict.fromkeys(sentences) if s not in _CACHE]
     if todo:
         cands = dict(zip(todo, _run_n(todo, SRC, TGT, N_BEST), strict=True))
@@ -252,6 +311,7 @@ def translate(sentences: list[str]) -> dict[str, str]:
             for (en, hi), back in zip(pairs, _run([hi for _, hi in pairs], TGT, SRC), strict=True):
                 if recall(en, back, hi) >= MIN_RECALL:
                     _CACHE[en] = hi.rstrip("।. ")
+        _save_disk()
     return {s: _CACHE[s] for s in sentences if _CACHE.get(s)}
 
 

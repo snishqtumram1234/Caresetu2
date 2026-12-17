@@ -21,11 +21,20 @@ anything is printed.</p>
       </details>
     {% endfor %}
   </form>
-  <form class="card" method="post" action="/paste">
+  <form class="card" method="post" action="/paste" id="pasteform">
     <h2>Paste a summary</h2>
+    <p class="muted">Offline translator: {% if mt.state == 'ready' %}ready ({{ mt.saved }} lines saved from earlier runs){% elif mt.state == 'not installed' %}not installed (Hindi for new sentences is left to the reviewer){% else %}loading…{% endif %}</p>
     <label for="text">Plain-text discharge summary</label>
     <textarea id="text" name="text" rows="16" required></textarea>
     <button type="submit">Build care plan</button>
+    <p id="working" class="muted" hidden>Building the care plan. New advice sentences go through the offline translator
+    and its checks: this can take up to 30 seconds. Sentences translated before are instant.</p>
   </form>
+  <script>
+    document.getElementById("pasteform").addEventListener("submit", function () {
+      document.getElementById("working").hidden = false;
+      this.querySelector("button").disabled = true;
+    });
+  </script>
 </div>
 {% endblock %}
