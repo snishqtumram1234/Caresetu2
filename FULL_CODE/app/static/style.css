@@ -179,3 +179,4 @@ table.mini th, table.mini td { border: 1px solid #dde3ea; padding: 3px 6px; text
 /* Hindi sheet and week page: medium thickness, so the letters are not thin and sharp (user's pick, 2026-12-17) */
 .sheet:lang(hi) { font-weight: 500; }
 .sheet:lang(hi) .sheetmeds .name, .sheet:lang(hi) h1, .sheet:lang(hi) h2 { font-weight: 700; }
+.slotnote { font-size: .8em; font-weight: 400; line-height: 1.25; }

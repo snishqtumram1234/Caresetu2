@@ -271,6 +271,21 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.21 (2026-12-17): a stated time puts the tick in its column
+
+- The user saw "रात को सोते समय, दिन में 1 बार" written across all three time columns. Ticks were only drawn
+  from a slot pattern such as "1-0-1". Now a once-a-day medicine whose summary states the time gets its tick in
+  that column: HS and OD after dinner / at 10 PM -> night; OD before / after breakfast -> morning; OD after
+  lunch -> afternoon; OD with the evening meal -> evening (only when the sheet has an evening column). The
+  words stay beside the tick, in the food column. Not ticked (no time written, nothing guessed): OD with no
+  time, "empty stomach", twice or more a day without times.
+- Pack: 1,277 rows now ticked (night 652, morning 512, afternoon 113); 7 evening rows keep the words (no
+  evening column on their sheets).
+- Proof: all 4,000 sheets vs commit 2a7f9db: drug names, numbers and dates identical. The 8 heaviest sheets
+  and the demo sheet, Hindi and English, print front = 1 page, with back = 2. (Words placed inside the narrow
+  tick cell pushed 2 Hindi sheets to 2 pages, so they sit in the food column instead.)
+- Tests: `test_sheet_readability.py` (+10).
+
 ## v2.20 (2026-12-17): readability score on screen; softer Hindi font
 
 - **Readability score on screen.** The brief asks for "a readability score" (PACK_README, the task list). It

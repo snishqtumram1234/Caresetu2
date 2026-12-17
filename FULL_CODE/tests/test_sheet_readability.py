@@ -87,3 +87,37 @@ def test_reading_level_reports_the_submission_score_as_is():
     }
     assert views.reading_level({"readability": {"score": 8.06}})["ok"] is False  # above target is shown
     assert views.reading_level({"readability": {"score": None}}) is None
+
+
+@pytest.mark.parametrize(
+    "line, column",
+    [
+        ("Tab Rosuvastatin 20 mg HS x 30 days", "night"),
+        ("Tab Iron 1 tab OD after dinner x 30 days", "night"),
+        ("Tab Ecosprin 75 mg OD after lunch lifelong", "noon"),
+        ("Tab Rabeprazole 20 mg OD before breakfast x 14 days", "morning"),
+        ("Tab Metoprolol 25 mg OD x 30 days", ""),  # no time written: no tick, ask the doctor
+        ("Tab Levothyroxine 100 mcg OD empty stomach lifelong", ""),  # not a time of day: no guess
+        ("Tab Shelcal 500 mg BD after food x 30 days", ""),  # twice a day, times not written
+        ("Tab Paracetamol 500 mg SOS for fever", ""),
+        ("Tab Metformin 500 mg 1-0-1 after food x 30 days", ""),  # slots come from the pattern itself
+    ],
+)
+def test_tick_goes_in_the_column_the_summary_states(line, column):
+    assert views.stated_slot(_med(line)) == column
+
+
+def test_stated_time_row_keeps_its_words_beside_the_tick():
+    from app import main
+
+    text = "Rx on discharge:\n1. Tab Rosuvastatin 20 mg HS x 30 days\n2. Tab Metoprolol 25 mg OD x 30 days\n"
+    res = process("T", text)
+    ctx = views.sheet_model(res, "hi")
+    html = main.templates.env.get_template("sheet.html").render(
+        **ctx, sid="X", approved=True, info={}, part="front", audio=None, reading=None
+    )
+    body = html.split('<article class="sheet"')[1]
+    rosu = body.split("Rosuvastatin")[1].split("</tr>")[0]
+    cells = re.findall(r'<td class="slot">(.*?)</td>', rosu, re.S)
+    assert cells == ["", "", "✔"]  # morning, afternoon, night
+    assert "रात को सोते समय, दिन में 1 बार" in rosu  # the words stay

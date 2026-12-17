@@ -76,10 +76,12 @@
           <td>{{ r.dose }}</td>
           {% if r.slots %}
             {% for i in range(slot_header|length) %}<td class="slot">{{ r.slots[i] if i < r.slots|length else '' }}</td>{% endfor %}
+          {% elif r.stated_slot and r.stated_slot in slot_icons %}
+            {% for k in slot_icons %}<td class="slot">{% if k == r.stated_slot %}✔{% endif %}</td>{% endfor %}
           {% else %}
             <td colspan="{{ slot_header|length }}" class="whenwords">{{ r.when }}{% if r.time_missing %}<div class="asktime">{{ ui.ask_time }}</div>{% endif %}</td>
           {% endif %}
-          <td>{{ r.food }}</td><td>{{ r.how_long }}</td>
+          <td>{% if r.stated_slot and r.stated_slot in slot_icons and not r.slots %}<div class="slotnote">{{ r.when }}</div>{% endif %}{{ r.food }}</td><td>{{ r.how_long }}</td>
         </tr>
       {% endfor %}
       </tbody>

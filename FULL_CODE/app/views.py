@@ -154,6 +154,7 @@ class MedRow:
     unclear: bool = False
     num: int = 0  # row number, printed inside the colour dot (same number on the sheet and the week page)
     time_missing: bool = False  # how often is given, but no time of day: the sheet says "ask your doctor"
+    stated_slot: str = ""  # once a day at a time the source states: the column the tick goes in
 
 
 WEEK_DAYS = 7
@@ -257,9 +258,33 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
                 unclear=m.taper_unclear,
                 num=i + 1,
                 time_missing=time_missing(m),
+                stated_slot=stated_slot(m),
             )
         )
     return rows
+
+
+# once a day, at a time the summary itself states -> the column of the tick (the words stay beside it)
+_STATED_TIME = {
+    "before_breakfast": "morning",
+    "after_breakfast": "morning",
+    "after_lunch": "noon",
+    "with_evening_meal": "evening",
+    "after_dinner": "night",
+    "at_10pm": "night",
+}
+
+
+def stated_slot(m: Medicine) -> str:
+    """The one column for a once-a-day medicine whose summary states when: HS (bedtime) or a meal/clock time.
+    '' when the source gives slots already, gives no time, or gives more than one dose a day."""
+    if m.is_sos or _slots(m):
+        return ""
+    if m.frequency_code == "HS":
+        return "night"
+    if m.frequency_code == "OD":
+        return _STATED_TIME.get(m.timing or "", "")
+    return ""
 
 
 def time_missing(m: Medicine) -> bool:
