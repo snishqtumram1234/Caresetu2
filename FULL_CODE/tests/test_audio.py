@@ -1,16 +1,17 @@
-"""Audio in the web app (Hindi + English): approved plans only, the patient's year of birth as the PIN,
-consent before the cloud, cache, offline fallback (Hindi only).
+"""The voice (Hindi + English, ElevenLabs) is made by the family-link button: approved plans only, the
+reviewer PIN, consent before the cloud, each file made once, ElevenLabs only (no offline voice on the link).
 No test calls ElevenLabs: conftest replaces it, and each test gives its own fake."""
 
+import io
 import json
-import wave
+import urllib.error
 
 import pytest
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import audio, birthyear, main  # noqa: E402
+from app import audio, main, share  # noqa: E402
 from caresetu import config  # noqa: E402
 
 FREE_FORM = (config.FULL_CODE / "docs" / "demo_new_summary.txt").read_text(encoding="utf-8")
@@ -20,7 +21,7 @@ HEADER = (
     "DOA        : 08/06/2026                     DOD      : 12/06/2026"
 )
 TEXT = FREE_FORM.replace("DOA 08.06.2026  DOD 12.06.2026", HEADER)
-YEAR = "1984"  # 2026 - 42; 1983 is right too (the birthday is not in the summary)
+FAMILY_PIN = "1206"  # discharged 12 June 2026
 FAKE_KEY = "sk_test_not_a_real_key_0123456789"
 MP3 = b"ID3" + b"\x00" * 4000
 
@@ -30,6 +31,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "APPROVALS_PATH", tmp_path / "approvals.json")
     monkeypatch.setattr(main, "APPROVAL_LOG", tmp_path / "approvals_log.jsonl")
     monkeypatch.setattr(main.mt_hi, "translate", lambda lines: {})
+    monkeypatch.setattr(share, "LINKS_PATH", tmp_path / "share_links.json")
+    main.VOICE_NOTES.clear()
     main.APPROVED.clear()
     main.PASTED.clear()
     main._result_cached.cache_clear()
@@ -60,9 +63,11 @@ def paste_and_approve(client, text=TEXT) -> str:
     return sid
 
 
-def make(client, sid, **form):
-    data = {"year": YEAR, "engine": "cloud", "consent": "yes", **form}
-    return client.post(f"/sheet/{sid}/audio", data=data, follow_redirects=False)
+def press(client, sid, action="create", **form):
+    """The family-link button: makes (or changes) the link and makes the voice."""
+    data = {"action": action, "lang": "hi", "consent": "yes", **form}
+    r = client.post(f"/sheet/{sid}/share", data=data, follow_redirects=False)
+    return r, client.get(r.headers["location"]).text
 
 
 def log(tmp_path) -> list[dict]:
@@ -80,134 +85,100 @@ def test_settings_come_from_env_first_then_dotenv(tmp_path, monkeypatch):
     assert audio.settings()["model"] == audio.DEFAULT_MODEL
 
 
-def test_no_audio_before_approval(client, cloud):
+def test_no_voice_before_approval(client, cloud):
     r = client.post("/paste", data={"text": TEXT}, follow_redirects=False)
     sid = r.headers["location"].rsplit("/", 1)[1]
-    assert make(client, sid).headers["location"].endswith("audio=not-approved")
+    r = client.post(
+        f"/sheet/{sid}/share", data={"action": "create", "consent": "yes"}, follow_redirects=False
+    )
+    assert r.headers["location"].endswith("share=not-approved")
     assert client.get(f"/audio/{sid}").status_code == 403
     assert cloud == []
 
 
-def test_cloud_needs_the_consent_tick(client, cloud):
+def test_one_button_makes_the_link_and_the_voice_in_both_languages(client, cloud, tmp_path):
     sid = paste_and_approve(client)
-    r = make(client, sid, consent="")
-    assert r.headers["location"].endswith("audio=consent")
-    assert cloud == []
-
-
-def test_the_pin_is_the_patients_year_of_birth(client, cloud):
-    sid = paste_and_approve(client)
-    assert birthyear.years(main._result(sid).plan) == (1983, 1984)
-    for wrong in ("1985", "1982", "42", "abcd"):  # 4: a 5th wrong year would lock the PIN
-        assert make(client, sid, year=wrong).headers["location"].endswith("audio=year-wrong")
-    assert cloud == []
-    assert make(client, sid, year="1983").headers["location"].endswith("audio=made")
-    raw = main.APPROVAL_LOG.read_text(encoding="utf-8")
-    assert (
-        '"audio_pin_refused"' in raw and "1985" not in raw and "1983" not in raw
-    )  # the year is never logged
-
-
-def test_five_wrong_years_lock_the_audio_pin(client, cloud):
-    sid = paste_and_approve(client)
-    for _ in range(birthyear.MAX_FAILS):
-        make(client, sid, year="1900")
-    assert make(client, sid).headers["location"].endswith("audio=year-locked")  # even the right year
-    assert cloud == []
-
-
-def test_no_age_or_no_date_means_no_audio_never_a_guess(client, cloud):
-    sid = paste_and_approve(client, FREE_FORM)  # "Pt: Sunita Rao 42 F": the engine reads no age here
-    assert birthyear.years(main._result(sid).plan) == ()
-    assert make(client, sid).headers["location"].endswith("audio=year-none")
-    assert "no year-of-birth PIN" in client.get(f"/sheet/{sid}?lang=hi").text
-    assert cloud == []
-
-
-def test_made_once_served_and_logged_without_key_or_text(client, cloud, tmp_path):
-    sid = paste_and_approve(client)
-    assert make(client, sid).headers["location"].endswith("audio=made")
-    assert [lang for lang, _t in cloud] == ["hi", "en"]  # both languages, one call each
-    spoken = cloud[0][1]
-    assert "Sunita" not in spoken and "पाँच सौ मिलीग्राम" in spoken  # no name; 500 mg as words
-    english = cloud[1][1]
+    page = client.get(f"/sheet/{sid}?lang=hi").text
+    assert "Audio for the family" not in page and "Family link, QR code and voice" in page  # one card
+    assert 'name="year"' not in page and "sent to ElevenLabs" in page
+    r, page = press(client, sid)
+    assert r.headers["location"].endswith("share=made")
+    assert "Voice made in Hindi and English" in page
+    assert [lang for lang, _t in cloud] == ["hi", "en"]  # one call each
+    hindi, english = cloud[0][1], cloud[1][1]
+    assert "Sunita" not in hindi and "पाँच सौ मिलीग्राम" in hindi  # no name; 500 mg as words
     assert "Sunita" not in english and "Cefuroxime" in english and "500 mg" in english
-    assert "42" not in english and "Rao" not in english  # no name, no age
-    r = client.get(f"/audio/{sid}")
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == MP3
-    d = client.get(f"/audio/{sid}?download=1")
-    disposition = d.headers["content-disposition"]
-    assert "attachment" in disposition and "care-plan-hindi.mp3" in disposition
-    en = client.get(f"/audio/{sid}?lang=en&download=1")
-    assert en.status_code == 200 and "care-plan-english.mp3" in en.headers["content-disposition"]
-    make(client, sid)
+    assert "Rao" not in english and "42" not in english  # no name, no age
+    for lang, name in (("hi", "hindi"), ("en", "english")):
+        d = client.get(f"/audio/{sid}?lang={lang}&download=1")
+        assert (
+            d.status_code == 200
+            and d.content == MP3
+            and f"care-plan-{name}.mp3" in d.headers["content-disposition"]
+        )
+    token = share.for_summary(sid, main._sha(main._text(sid)))[0]
+    family = TestClient(main.app)
+    family.post(f"/f/{token}/unlock", data={"code": FAMILY_PIN})
+    assert family.get(f"/f/{token}/audio?lang=en").content == MP3  # the family hears it after the PIN
+    press(client, sid, "change")
     assert len(cloud) == 2  # the same plan is never sent twice
-    entry = [e for e in log(tmp_path) if e["action"] == "audio_made"][0]
+    entries = [e for e in log(tmp_path) if e["action"] == "audio_made"]
     raw = (tmp_path / "approvals_log.jsonl").read_text(encoding="utf-8")
-    assert entry["sent_to_elevenlabs"] is True and entry["reviewer"] == "demo"  # demo mode: no PIN list
-    assert FAKE_KEY not in raw and "मिलीग्राम" not in raw  # neither the key nor the spoken text is logged
+    assert [e["language"] for e in entries] == ["hi", "en"] and all(e["sent_to_elevenlabs"] for e in entries)
+    assert FAKE_KEY not in raw and "मिलीग्राम" not in raw and FAMILY_PIN not in raw  # no key, text or PIN
+
+
+def test_no_consent_tick_makes_the_link_but_sends_nothing(client, cloud):
+    sid = paste_and_approve(client)
+    r, page = press(client, sid, consent="")
+    assert r.headers["location"].endswith("share=made") and "tick the box" in page
+    assert cloud == []
+    r, page = press(client, sid, "change")  # tick it and press again: now the voice is made
+    assert "Voice made" in page and len(cloud) == 2
+
+
+def test_used_up_credits_are_said_plainly_and_save_nothing(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
+    body = json.dumps(
+        {
+            "detail": {
+                "status": "quota_exceeded",
+                "message": "This request exceeds your quota of 10000. "
+                "You have 1247 credits remaining, while 2711 credits are required for this request.",
+            }
+        }
+    ).encode()
+    err = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(body))
+    message = audio._refusal(err)
+    assert "credits are used up (1247 left, 2711 needed)" in message and FAKE_KEY not in message
+
+    def used_up(text, lang="hi"):
+        raise audio.AudioError(message)
+
+    monkeypatch.setattr(audio, "_eleven", used_up)
+    monkeypatch.setattr(audio, "offline_ready", lambda: True)  # even with the offline voice installed
+    sid = paste_and_approve(client)
+    r, page = press(client, sid)
+    assert r.headers["location"].endswith("share=made")  # the link itself works
+    assert "credits are used up (1247 left, 2711 needed)" in page
+    assert client.get(f"/audio/{sid}?lang=hi").status_code == 404  # never the offline voice instead
+    assert not (tmp_path / "audio").exists() or not list((tmp_path / "audio").iterdir())
+
+
+def test_no_key_says_so_and_the_link_still_works(client):
+    sid = paste_and_approve(client)
+    page = client.get(f"/sheet/{sid}?lang=hi").text
+    assert "No ElevenLabs key is set" in page and "sent to ElevenLabs" not in page
+    r, page = press(client, sid)
+    assert r.headers["location"].endswith("share=made") and "no ElevenLabs key" in page
 
 
 def test_a_changed_plan_never_plays_the_old_audio(client, cloud, monkeypatch):
     sid = paste_and_approve(client)
-    make(client, sid)
+    press(client, sid)
     real = main.speech_hi.build
     monkeypatch.setattr(main.speech_hi, "build", lambda ctx: (real(ctx)[0] + "\nनई पंक्ति।", []))
-    assert client.get(f"/audio/{sid}").status_code == 404
-
-
-def test_cloud_failure_falls_back_to_offline_voice(client, monkeypatch, tmp_path):
-    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
-
-    def down(text, lang="hi"):
-        raise audio.AudioError("ElevenLabs could not be reached (no internet?).")
-
-    def fake_piper(text, out):
-        with wave.open(str(out), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(22050)
-            w.writeframes(b"\x00\x00" * 22050)
-
-    monkeypatch.setattr(audio, "_eleven", down)
-    monkeypatch.setattr(audio, "offline_ready", lambda: True)
-    monkeypatch.setattr(audio, "_piper", fake_piper)
-    sid = paste_and_approve(client)
-    assert make(client, sid).headers["location"].endswith("audio=fallback")
-    r = client.get(f"/audio/{sid}")
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
-    entry = [e for e in log(tmp_path) if e["action"] == "audio_made"][0]
-    assert entry["sent_to_elevenlabs"] is False and "could not be reached" in entry["note"]
-    assert client.get(f"/audio/{sid}?lang=en").status_code == 404  # the offline voice never speaks English
-
-
-def test_cloud_failure_without_offline_voice_saves_nothing(client, monkeypatch, tmp_path):
-    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
-
-    def refused(text, lang="hi"):
-        raise audio.AudioError("ElevenLabs refused the request (HTTP 401).")
-
-    monkeypatch.setattr(audio, "_eleven", refused)
-    sid = paste_and_approve(client)
-    assert make(client, sid).headers["location"].endswith("audio=failed")
-    assert client.get(f"/audio/{sid}").status_code == 404
-    assert not list((tmp_path / "audio").glob("*.mp3")) if (tmp_path / "audio").exists() else True
-
-
-def test_sheet_shows_the_audio_box_on_both_approved_sheets(client, cloud):
-    r = client.post("/paste", data={"text": TEXT}, follow_redirects=False)
-    sid = r.headers["location"].rsplit("/", 1)[1]
-    assert "Audio for the family" not in client.get(f"/sheet/{sid}?lang=hi").text  # not before approval
-    sid = paste_and_approve(client)
-    for lang in ("hi", "en"):
-        page = client.get(f"/sheet/{sid}?lang={lang}").text
-        assert "Audio for the family (Hindi + English)" in page and "sent to ElevenLabs" in page
-        assert 'name="year"' in page and "year of birth" in page and 'name="reviewer"' not in page
-        assert "What the Hindi audio says" in page and "What the English audio says" in page
-    make(client, sid)
-    page = client.get(f"/sheet/{sid}?lang=hi&audio=made").text
-    assert f'src="/audio/{sid}?lang=hi"' in page and f'src="/audio/{sid}?lang=en"' in page
-    assert 'name="year"' not in page  # both made: nothing left to make
+    assert client.get(f"/audio/{sid}?lang=hi").status_code == 404
 
 
 def test_english_is_never_made_with_the_offline_voice():
@@ -215,7 +186,7 @@ def test_english_is_never_made_with_the_offline_voice():
         audio.make("Medicine 1: Paracetamol. 500 mg.", "offline", "en")
 
 
-def test_no_key_and_no_offline_voice_says_how_to_set_it_up(client):
+def test_the_staff_audio_route_is_gone(client, cloud):
     sid = paste_and_approve(client)
-    page = client.get(f"/sheet/{sid}?lang=hi").text
-    assert "No voice is set up" in page and "consent" not in page
+    assert client.post(f"/sheet/{sid}/audio", data={"consent": "yes"}).status_code in (404, 405)
+    assert cloud == []

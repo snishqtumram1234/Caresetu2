@@ -15,7 +15,8 @@ All patients are synthetic.
    python FULL_CODE/scripts/add_reviewer.py --add
    ```
    Without a PIN, the app runs in demo mode with no sign-in. The PIN part of the demo then cannot be shown.
-   The audio PIN is the patient's year of birth (admission year minus age; either of the two possible years).
+   The family PIN is the day and month of discharge (DDMM: 10 June = 1006). The voice is made by the
+   family-link button (needs ElevenLabs credits: about 2,000-2,700 per language per summary).
 2. Check the translator is installed: the home page says "Offline translator: ready". If it says "not
    installed", see README "Get the offline translator". Without it, part 3 shows English lines in the Hindi
    plan instead of machine lines.

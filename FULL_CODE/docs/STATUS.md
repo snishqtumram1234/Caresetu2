@@ -1,5 +1,22 @@
 # STATUS — read this first
 
+## v2.27 (2026-12-18): one card for family link, QR and voice; family PIN = discharge day and month
+
+- The sheet's separate audio card is gone. The card "Family link, QR code and voice" makes the link, prints the
+  QR and makes the voice (Hindi + English, ElevenLabs) in one press: reviewer PIN + consent tick. Each file is
+  made once per plan; pressing again sends nothing. If ElevenLabs refuses, the link still works and the card
+  says why in words. The family link never uses the offline voice or the phone's own voice.
+- Family PIN = the discharge day and month (DDMM), from the summary's own discharge date; always on; asked only
+  when a phone opens the link (5 wrong = 5 min lock; pressing the button again keeps the same PIN, so phones
+  already open stay open). It replaces the optional code and the v2.26 year-of-birth audio PIN
+  (`app/birthyear.py` removed; `app/familypin.py`). Links made earlier without a PIN no longer open.
+- Measured: 2,000 of 2,000 pack summaries have a discharge date; the 3 sample rewrites give 1405, 1006, 1804.
+  The free-form demo note has no discharge date the engine reads, so it gets no family link (said on screen).
+- Limit: the printed sheet shows the discharge date, so the PIN guards a forwarded link or a photo of the QR
+  more than a lost paper sheet.
+- ElevenLabs on 2026-12-18: 1,247 credits left of 10,000; the 3 samples need 13,860 (Hindi + English). No
+  voice was made; nothing was charged (the request is refused before any audio is made).
+
 ## v2.26 (2026-12-18): PIN only; year-of-birth audio PIN; Hindi + English ElevenLabs; column lines
 
 - **PIN only, no names.** Staff sign in with a reviewer PIN (`/login`); approve, save Hindi, edit and family

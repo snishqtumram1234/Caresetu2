@@ -3,8 +3,8 @@
 - The link holds a random token (128 bits from `secrets`): it cannot be guessed and holds no name or id.
 - The link works only while the plan is still approved for the exact same summary text; an edit, a new
   Hindi line or a new approval of a changed text makes it stop working (the sheet says so, nothing else).
-- Optional 4-digit code (a PIN the clinician picks, or the patient's year of birth): stored only as a salted
-  hash; 5 wrong codes in a row lock the link for 5 minutes. The code can be switched on and off.
+- Family PIN, always on: the day and month of discharge (DDMM, app/familypin.py), stored only as a salted
+  hash; 5 wrong PINs in a row lock the link for 5 minutes.
 - Pages are marked noindex / no-preview and carry no patient data in their title; link-preview robots
   (WhatsApp, iMessage, Telegram, Slack, ...) get an empty page (see main.py).
 Kept in outputs/share_links.json (git-ignored, like approvals)."""
@@ -52,7 +52,7 @@ def _hash(code: str, salt: str) -> str:
 
 
 def code_problem(code: str) -> str | None:
-    """None if the code can be used: exactly 4 digits (a PIN, or a year of birth such as 1958)."""
+    """None if the code can be used: exactly 4 digits (the family PIN, DDMM)."""
     return None if CODE_RE.fullmatch(code or "") else "code"
 
 
@@ -98,6 +98,15 @@ def set_code(token: str, code: str) -> None:
     _FAILS.pop(token, None)
 
 
+def has_code(token: str, code: str) -> bool:
+    """True when the link's family PIN is already exactly this code (so setting it again changes nothing and
+    phones that typed it stay open)."""
+    rec = lookup(token)
+    if not rec or not rec.get("code"):
+        return False
+    return hmac.compare_digest(_hash(code or "", rec["code"]["salt"]), rec["code"]["hash"])
+
+
 def revoke(sid: str) -> None:
     data = _load()
     data["links"] = {t: r for t, r in data["links"].items() if r["sid"] != sid}
@@ -138,12 +147,6 @@ def cookie_value(token: str) -> str:
     rec = data["links"].get(token) or {}
     code_hash = (rec.get("code") or {}).get("hash", "")
     return hmac.new(bytes.fromhex(data["secret"]), (token + code_hash).encode(), "sha256").hexdigest()
-
-
-def audio_cookie_value(token: str) -> str:
-    """Proof that this browser typed the patient's year of birth for this link (the audio PIN)."""
-    secret = bytes.fromhex(_load()["secret"])
-    return hmac.new(secret, (token + "|year-of-birth").encode(), "sha256").hexdigest()
 
 
 def unlocked(token: str, cookie: str | None) -> bool:

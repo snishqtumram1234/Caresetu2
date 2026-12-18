@@ -116,12 +116,28 @@ def _eleven(text: str, lang: str = "hi") -> bytes:
             with urllib.request.urlopen(req, timeout=120) as r:
                 audio += r.read()
         except urllib.error.HTTPError as e:
-            raise AudioError(f"ElevenLabs refused the request (HTTP {e.code}).") from None
+            raise AudioError(_refusal(e)) from None
         except (urllib.error.URLError, TimeoutError, OSError):
             raise AudioError("ElevenLabs could not be reached (no internet?).") from None
     if len(audio) < 1000:
         raise AudioError("ElevenLabs returned no audio.")
     return audio
+
+
+def _refusal(e: urllib.error.HTTPError) -> str:
+    """Why ElevenLabs refused, in words (credits used up, bad key...). Never contains the key."""
+    try:
+        detail = json.loads(e.read().decode("utf-8", "replace")).get("detail", {})
+    except (ValueError, OSError, AttributeError):
+        detail = {}
+    status = detail.get("status") if isinstance(detail, dict) else None
+    if status == "quota_exceeded":
+        m = re.search(r"(\d+) credits remaining, while (\d+) credits are required", detail.get("message", ""))
+        left = f" ({m.group(1)} left, {m.group(2)} needed)" if m else ""
+        return f"ElevenLabs credits are used up{left}. Add credits on elevenlabs.io, then press again."
+    if status in ("invalid_api_key", "missing_permissions"):
+        return f"The ElevenLabs key was refused ({status}). Check ELEVENLABS_API_KEY."
+    return f"ElevenLabs refused the request (HTTP {e.code})."
 
 
 def _piper(text: str, out: Path) -> None:
@@ -134,14 +150,14 @@ def _piper(text: str, out: Path) -> None:
         voice.synthesize_wav(text, w)
 
 
-def make(text: str, engine: str, lang: str = "hi") -> tuple[Path, str, str | None]:
+def make(text: str, engine: str, lang: str = "hi", fallback: bool = True) -> tuple[Path, str, str | None]:
     """Make (or reuse) the audio. -> (file, engine used, note). Hindi: cloud falls back to offline when it
     fails and the offline voice is installed; the note then says why. English: cloud only (the offline voice
-    speaks Hindi only)."""
+    speaks Hindi only). fallback=False: cloud only, never the offline voice (what a family link plays)."""
     if lang != "hi" and engine != "cloud":
         raise AudioError("English audio is made with ElevenLabs only.")
     found = existing(text)
-    if found:
+    if found and (fallback or found[1] == "cloud"):
         return found[0], found[1], None
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     note = None
@@ -154,7 +170,7 @@ def make(text: str, engine: str, lang: str = "hi") -> tuple[Path, str, str | Non
             tmp.replace(out)
             return out, "cloud", None
         except AudioError as e:
-            if lang != "hi" or not offline_ready():
+            if lang != "hi" or not fallback or not offline_ready():
                 raise
             note = f"{e} Made with the offline voice instead."
     out = path_for(text, "offline")

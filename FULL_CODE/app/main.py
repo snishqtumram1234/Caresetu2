@@ -40,7 +40,7 @@ from caresetu import config, mt_hi, speech_en, speech_hi, writer_hi  # noqa: E40
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
-from . import audio, birthyear, reviewers, share, views  # noqa: E402
+from . import audio, familypin, reviewers, share, views  # noqa: E402
 
 MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
 MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
@@ -511,19 +511,6 @@ def edit(sid: str, text: str = Form(...), pin: str = Form("")):
     return RedirectResponse(f"/review/{new}", status_code=303)
 
 
-AUDIO_MESSAGES = {
-    "made": "Audio made (Hindi and English). Play it here, or download it to send to the family's phone.",
-    "made-hi": "Hindi audio made with the offline voice. English audio needs ElevenLabs.",
-    "fallback": "ElevenLabs could not be used: the Hindi audio was made with the offline voice. No English.",
-    "consent": "Not made: tick the box to agree that the plan's text is sent to ElevenLabs.",
-    "not-approved": "Not made: the plan must be approved first.",
-    "check": "Not made: the spoken numbers did not match the sheet. Nothing was sent.",
-    "failed": "Not made: the voice service failed. Nothing was saved.",
-    "year-wrong": "Not made: that is not the patient's year of birth. After 5 wrong years the PIN is locked"
-    " for 5 minutes.",
-    "year-locked": "Not made: too many wrong years. The audio PIN is locked for 5 minutes.",
-    "year-none": "Not made: the summary gives no age or no date, so there is no year-of-birth PIN for it.",
-}
 LANGS = ("hi", "en")
 
 
@@ -546,53 +533,29 @@ def _audio_file(res, lang: str = "hi", cloud_only: bool = False):
     return found
 
 
-def _audio_state(sid: str, res, message: str) -> dict:
-    """What the sheet's audio box shows (approved plans only): one row per language."""
-    rows = []
+VOICE_NOTES: dict[str, tuple[str, str]] = {}  # sid -> (kind, message) after the last family-link press
+
+
+def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
+    """The ElevenLabs audio of the approved plan, Hindi and English, made when the family link is made or
+    changed. Never the offline voice (the family link plays ElevenLabs only). Each file is made once: a plan
+    already voiced costs nothing. -> (kind, message) for the family-link card."""
+    todo = []
     for lang in LANGS:
         text, problems = _speech(res, lang)
-        found = None if problems else audio.existing(text)
-        rows.append({"lang": lang, "text": text, "problems": problems, "engine": found[1] if found else None})
-    return {
-        "cloud": audio.cloud_ready(),
-        "offline": audio.offline_ready(),
-        "rows": rows,
-        "all_made": all(r["engine"] == "cloud" for r in rows),
-        "problems": any(r["problems"] for r in rows),
-        "message": AUDIO_MESSAGES.get(message, ""),
-        "year_known": bool(birthyear.years(res.plan)),
-    }
-
-
-@app.post("/sheet/{sid}/audio")
-async def make_audio(request: Request, sid: str):
-    """Make the Hindi and English audio of an approved plan (ElevenLabs), or the Hindi audio offline.
-    The PIN is the patient's year of birth (app/birthyear.py); the cloud voice also needs the consent tick.
-    Logged without the year, the key or the text."""
-    res = _result(sid)
-    form = await request.form()
-    lang_back = "en" if form.get("lang") == "en" else "hi"
-    back = f"/sheet/{sid}?lang={lang_back}&audio="
-    if not is_approved(sid):
-        return RedirectResponse(back + "not-approved", 303)
-    why = birthyear.check(res.plan, str(form.get("year", "")), f"{sid}|{CLIENT.get()}")
-    if why:
-        _log({"action": "audio_pin_refused", "summary_id": sid, "why": why, "time": _now()})
-        return RedirectResponse(back + "year-" + why, 303)
-    engine = "cloud" if form.get("engine") == "cloud" else "offline"
-    if engine == "cloud" and not form.get("consent"):
-        return RedirectResponse(back + "consent", 303)
-    who = session_reviewer(request) or "demo"
-    langs = LANGS if engine == "cloud" else ("hi",)
-    texts = {lang: _speech(res, lang) for lang in langs}
-    if any(problems for _t, problems in texts.values()):
-        _log({"action": "audio_refused", "summary_id": sid, "reviewer": who, "why": "check", "time": _now()})
-        return RedirectResponse(back + "check", 303)
-    notes = []
-    for lang in langs:
-        text = texts[lang][0]
+        if problems:
+            return "err", "✖ Voice not made: the spoken words did not match the sheet. Nothing was sent."
+        if _audio_file(res, lang, cloud_only=True) is None:
+            todo.append((lang, text))
+    if not todo:
+        return "ok", "✔ The voice (Hindi and English, ElevenLabs) is ready on the family link."
+    if not audio.cloud_ready():
+        return "warn", "⚠ Voice not made: no ElevenLabs key is set (ELEVENLABS_API_KEY)."
+    if not consent:
+        return "warn", "⚠ Voice not made: tick the box to agree that the plan's text is sent to ElevenLabs."
+    for lang, text in todo:
         try:
-            _path, used, note = await run_in_threadpool(audio.make, text, engine, lang)
+            audio.make(text, "cloud", lang, fallback=False)
         except audio.AudioError as e:
             _log(
                 {
@@ -604,28 +567,21 @@ async def make_audio(request: Request, sid: str):
                     "time": _now(),
                 }
             )
-            if lang == "en" and notes:  # Hindi was made offline already: say so
-                break
-            return RedirectResponse(back + "failed", 303)
-        if note:
-            notes.append(note)
+            return "err", f"✖ Voice not made ({'Hindi' if lang == 'hi' else 'English'}): {e}"
         _log(
             {
                 "action": "audio_made",
                 "summary_id": sid,
                 "language": lang,
                 "reviewer": who,
-                "engine": used,
-                "sent_to_elevenlabs": used == "cloud",
+                "engine": "cloud",
+                "sent_to_elevenlabs": True,
                 "characters": len(text),
                 "speech_sha256": _sha(text),
-                "note": note,
                 "time": _now(),
             }
         )
-        if note:  # the cloud failed: no English audio this time (the offline voice is Hindi only)
-            break
-    return RedirectResponse(back + ("fallback" if notes else "made" if engine == "cloud" else "made-hi"), 303)
+    return "ok", "✔ Voice made in Hindi and English (ElevenLabs). The family hears it on the link."
 
 
 @app.get("/audio/{sid}")
@@ -668,10 +624,9 @@ def _sheet_ctx(sid: str, lang: str, mode: str):
 
 SHARE_MESSAGES = {
     "made": ("ok", "✔ Family link made. Print the sheet: its QR code is at the top."),
-    "code-on": ("ok", "✔ The family code is on. Tell the family the 4 digits (not on the sheet)."),
-    "code-off": ("warn", "⚠ The family code is off: anyone with the link or the QR code can open the sheet."),
+    "changed": ("ok", "✔ Family link updated."),
     "revoked": ("ok", "✔ The link was stopped. Printed QR codes no longer open the sheet."),
-    "code-bad": ("err", "✖ Not done: the family code must be exactly 4 digits."),
+    "no-date": ("err", "✖ Not done: the summary has no discharge date, so there is no family PIN."),
     "no-link": ("err", "✖ Not done: make the family link first."),
     "not-approved": ("err", "✖ Not done: the plan must be approved first."),
     **{f"reviewer-{k}": ("err", f"✖ Not done. {v}") for k, v in REFUSED.items()},
@@ -690,7 +645,18 @@ def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict
         " phone hotspot, or set CARESETU_PUBLIC_URL; or use the offline copy below.",
         "request": f"Link address: {base}.",
     }[src]
-    st = {"pin_needed": reviewers.enabled(), "base_note": note, "token": None, "qr": None, "code_on": False}
+    res = _result(sid)
+    st = {
+        "pin_needed": reviewers.enabled(),
+        "base_note": note,
+        "token": None,
+        "qr": None,
+        "code_on": False,
+        "family_pin": familypin.pin(res.plan),
+        "cloud": audio.cloud_ready(),
+        "voice": [{"lang": lg, "made": _audio_file(res, lg, cloud_only=True) is not None} for lg in LANGS],
+    }
+    st["voice_ready"] = all(v["made"] for v in st["voice"])
     found = share.for_summary(sid, _sha(_text(sid)))
     if found:
         token, rec = found
@@ -698,6 +664,8 @@ def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict
         st.update(token=token, url=url, qr=share.qr_svg(url), code_on=bool(rec.get("code")))
     if msg in SHARE_MESSAGES:
         st["message_kind"], st["message"] = SHARE_MESSAGES[msg]
+    if msg in ("made", "changed") and sid in VOICE_NOTES:
+        st["voice_kind"], st["voice_message"] = VOICE_NOTES[sid]
     return st
 
 
@@ -706,7 +674,6 @@ def sheet(
     request: Request,
     sid: str,
     lang: str = "hi",
-    msg: str = Query("", alias="audio"),
     share_msg: str = Query("", alias="share"),
 ):
     """The fridge sheet: one A4 page with warnings, medicines (morning / afternoon / night columns), stops,
@@ -715,15 +682,15 @@ def sheet(
     res, ctx = _sheet_ctx(sid, lang, "staff")
     approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
-    ctx["audio"] = _audio_state(sid, res, msg) if approved else None
     ctx["share"] = _share_state(request, sid, share_msg, lang) if approved else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
 
 
 @app.post("/sheet/{sid}/share")
 async def share_link(request: Request, sid: str):
-    """Make, re-code or stop the family link of an approved plan. Needs the reviewer (and PIN). The family
-    code is never logged."""
+    """Make, change or stop the family link of an approved plan. Needs the reviewer PIN. Making or changing
+    it sets the family PIN to the discharge day and month (DDMM) and makes the voice (Hindi + English,
+    ElevenLabs) when the consent box is ticked. The family PIN is never logged."""
     form = await request.form()
     lang = "en" if form.get("lang") == "en" else "hi"
     back = f"/sheet/{sid}?lang={lang}&share="
@@ -733,27 +700,26 @@ async def share_link(request: Request, sid: str):
     if not reviewer:
         return RedirectResponse(back + "reviewer-" + why, 303)
     action = str(form.get("action", ""))
-    code = str(form.get("code", "")).strip()
+    res = _result(sid)
     sha = _sha(_text(sid))
     found = share.for_summary(sid, sha)
-    if action == "create":
-        if code and share.code_problem(code):
-            return RedirectResponse(back + "code-bad", 303)
-        share.create(sid, sha, reviewer, code)  # reviewer = the random id of the PIN, never a name
-        result = "made"
-    elif action in ("code", "nocode", "revoke") and not found:
-        return RedirectResponse(back + "no-link", 303)
-    elif action == "code":
-        if share.code_problem(code):
-            return RedirectResponse(back + "code-bad", 303)
-        share.set_code(found[0], code)
-        result = "code-on"
-    elif action == "nocode":
-        share.set_code(found[0], "")
-        result = "code-off"
-    elif action == "revoke":
+    if action == "revoke":
+        if not found:
+            return RedirectResponse(back + "no-link", 303)
         share.revoke(sid)
         result = "revoked"
+    elif action in ("create", "change"):
+        code = familypin.pin(res.plan)
+        if not code:
+            return RedirectResponse(back + "no-date", 303)
+        if found and action == "change":
+            if not share.has_code(found[0], code):  # the same PIN is kept: phones already open stay open
+                share.set_code(found[0], code)
+            result = "changed"
+        else:
+            share.create(sid, sha, reviewer, code)  # reviewer = the random id of the PIN, never a name
+            result = "made"
+        VOICE_NOTES[sid] = await run_in_threadpool(_make_voice, sid, res, reviewer, bool(form.get("consent")))
     else:
         return RedirectResponse(back, 303)
     _log({"action": f"family_link_{result}", "summary_id": sid, "reviewer": reviewer, "time": _now()})
@@ -770,7 +736,7 @@ def _offline_html(request: Request, sid: str, lang: str, with_audio: bool = True
         'url("/static/fonts/NotoSansDevanagari.woff2")', f'url("data:font/woff2;base64,{font}")'
     )
     ctx.update({"inline_css": css, "share": None, "audio_src": None, "request": request})
-    found = _audio_file(res, lang, cloud_only=lang == "en") if with_audio else None
+    found = _audio_file(res, lang, cloud_only=True) if with_audio else None
     if found:
         path, _engine = found
         mime = "audio/mpeg" if path.suffix == ".mp3" else "audio/wav"
@@ -796,9 +762,10 @@ def sheet_offline(request: Request, sid: str, lang: str = "hi"):
 
 
 def _family_sid(token: str) -> str | None:
-    """The summary of a family link, only while its plan is approved for the exact same text."""
+    """The summary of a family link, only while its plan is approved for the exact same text. A link made
+    before v2.27 with no family PIN no longer works: the clinician makes it again (the PIN is always on)."""
     rec = share.lookup(token)
-    if rec is None:
+    if rec is None or not rec.get("code"):
         return None
     sid = rec["sid"]
     try:
@@ -825,7 +792,7 @@ def _family_open(request: Request, token: str) -> bool:
 
 
 @app.get("/f/{token}", response_class=HTMLResponse)
-def family(request: Request, token: str, lang: str = "hi", listen: str = ""):
+def family(request: Request, token: str, lang: str = "hi"):
     """The family's view of the approved sheet (from the QR code). Link-preview robots get an empty page."""
     lang = "en" if lang == "en" else "hi"
     if share.PREVIEW_BOTS.search(request.headers.get("user-agent", "")):
@@ -839,46 +806,8 @@ def family(request: Request, token: str, lang: str = "hi", listen: str = ""):
     ctx["token"] = token
     ctx["speech_text"] = ""  # a family link plays the ElevenLabs voice only, never the phone's own voice
     made = _audio_file(res, lang, cloud_only=True) is not None
-    heard = _family_heard(request, token)
-    ctx["family_audio"] = {"made": made, "open": heard, "error": FAMILY_YEAR.get(listen, "")}
-    ctx["audio_src"] = f"/f/{token}/audio?lang={lang}" if (made and heard) else None
+    ctx["audio_src"] = f"/f/{token}/audio?lang={lang}" if made else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
-
-
-FAMILY_YEAR = {
-    "wrong": "That is not the patient's year of birth. / यह मरीज़ के जन्म का साल नहीं है।",
-    "locked": "Too many wrong tries: wait 5 minutes. / बहुत बार गलत: 5 मिनट रुकें।",
-    "none": "No year of birth for this plan. / इस योजना के लिए जन्म का साल नहीं है।",
-}
-
-
-def _family_heard(request: Request, token: str) -> bool:
-    """True when this browser typed the patient's year of birth for this link."""
-    got = request.cookies.get(share.cookie_name(token) + "a", "")
-    return bool(got) and hmac.compare_digest(got, share.audio_cookie_value(token))
-
-
-@app.post("/f/{token}/listen")
-async def family_listen(request: Request, token: str):
-    """The family types the patient's year of birth once to hear the ElevenLabs voice. Never logged."""
-    form = await request.form()
-    lang = "en" if form.get("lang") == "en" else "hi"
-    sid = _family_sid(token)
-    if sid is None or not _family_open(request, token):
-        raise HTTPException(status_code=404)
-    why = birthyear.check(_result(sid).plan, str(form.get("year", "")), f"{token}|{CLIENT.get()}")
-    if why:
-        return RedirectResponse(f"/f/{token}?lang={lang}&listen={why}#listen", status_code=303)
-    r = RedirectResponse(f"/f/{token}?lang={lang}#listen", status_code=303)
-    r.set_cookie(
-        share.cookie_name(token) + "a",
-        share.audio_cookie_value(token),
-        max_age=30 * 24 * 3600,
-        path=f"/f/{token}",
-        httponly=True,
-        samesite="lax",
-    )
-    return r
 
 
 @app.post("/f/{token}/unlock")
@@ -904,10 +833,10 @@ async def family_unlock(request: Request, token: str):
 
 @app.get("/f/{token}/audio")
 def family_audio(request: Request, token: str, lang: str = "hi"):
-    """The ElevenLabs audio, after the family typed the patient's year of birth."""
+    """The ElevenLabs audio, after the family typed the family PIN (discharge day and month)."""
     lang = "en" if lang == "en" else "hi"
     sid = _family_sid(token)
-    if sid is None or not _family_open(request, token) or not _family_heard(request, token):
+    if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
     found = _audio_file(_result(sid), lang, cloud_only=True)
     if not found:
@@ -922,7 +851,7 @@ def family_offline(request: Request, token: str, lang: str = "hi"):
     sid = _family_sid(token)
     if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
-    return _offline_response(request, sid, lang, with_audio=_family_heard(request, token))
+    return _offline_response(request, sid, lang)
 
 
 @app.get("/week/{sid}", response_class=HTMLResponse)

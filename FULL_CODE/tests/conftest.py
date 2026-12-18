@@ -18,9 +18,6 @@ def _no_real_reviewer_list(monkeypatch, tmp_path):
         return
     monkeypatch.setattr(reviewers, "REVIEWERS_PATH", tmp_path / "reviewers.json")
     reviewers._FAILS.clear()
-    from app import birthyear
-
-    birthyear._FAILS.clear()
 
 
 @pytest.fixture(autouse=True)

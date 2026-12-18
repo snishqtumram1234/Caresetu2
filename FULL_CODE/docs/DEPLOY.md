@@ -23,5 +23,6 @@ the build downloads it from the official URL (`FULL_CODE/scripts/get_pack.py`).
   **forgets approvals, family links and audio on every restart or deploy**: approve again after a restart.
   To keep them: a paid plan with a disk mounted at `/srv/outputs` (commented block in `render.yaml`).
 - The offline translator and the Piper voice are not on the server (too big); the Hindi sheet is the same, and
-  audio comes from ElevenLabs only. Its PIN is the patient's year of birth (see README).
+  audio comes from ElevenLabs only, made by the family-link button. The family PIN is the discharge day and
+  month (see README).
 - Synthetic data only. Do not put real patient data on a public server.

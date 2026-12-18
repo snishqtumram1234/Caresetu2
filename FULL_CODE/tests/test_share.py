@@ -1,6 +1,6 @@
-"""Family link + QR on the fridge sheet: random token, approved plans only, optional 4-digit code, no preview
-for chat robots, staff pages closed to other devices or behind the PIN sign-in, the ElevenLabs voice only
-after the patient's year of birth, offline copy with the audio inside."""
+"""Family link + QR on the fridge sheet: random token, approved plans only, the family PIN (discharge day and
+month) always on, no preview for chat robots, staff pages closed to other devices or behind the PIN sign-in,
+the ElevenLabs voice only, offline copy with the audio inside."""
 
 from __future__ import annotations
 
@@ -25,7 +25,8 @@ TEXT = (
         "DOA        : 08/06/2026                     DOD      : 12/06/2026",
     )
 )
-YEAR = "1984"  # year of birth: 2026 - 42 (1983 is right too)
+FAMILY_PIN = "1206"  # discharged 12 June 2026: day and month
+FREE_FORM = (config.FULL_CODE / "docs" / "demo_new_summary.txt").read_text(encoding="utf-8")
 MP3 = b"ID3" + b"\x00" * 4000
 
 
@@ -56,6 +57,10 @@ def approved_sid(client) -> str:
 def act(client, sid, action, **form):
     data = {"action": action, "lang": "hi", **form}
     return client.post(f"/sheet/{sid}/share", data=data, follow_redirects=False)
+
+
+def unlock(client, token, pin=FAMILY_PIN):
+    return client.post(f"/f/{token}/unlock", data={"code": pin}, follow_redirects=False)
 
 
 def token_of(sid) -> str:
@@ -94,6 +99,7 @@ def test_qr_is_printed_on_the_sheet_and_opens_the_family_view(client):
     page = sheet.split('<article class="sheet"')[1].split("</article>")[0]
     assert 'class="qr"' in page and "<svg" in page.split('class="qr"')[1]
     assert f"/f/{token}" in sheet
+    unlock(client, token)
     fam = client.get(f"/f/{token}")
     assert fam.status_code == 200 and "Cefuroxime" in fam.text
     assert "Review &amp; tick" not in fam.text and 'href="/"' not in fam.text  # no way into the staff app
@@ -117,36 +123,53 @@ def test_chat_preview_robots_get_no_plan(client):
         assert r.status_code == 200 and "Cefuroxime" not in r.text and "Sunita" not in r.text
 
 
-def test_code_gate_lockout_and_toggle(client):
+def test_family_pin_is_the_discharge_day_and_month_and_always_on(client):
     sid = approved_sid(client)
-    act(client, sid, "create", code="1958")
+    act(client, sid, "create")
     token = token_of(sid)
     gate = client.get(f"/f/{token}")
-    assert "Cefuroxime" not in gate.text and 'name="code"' in gate.text
+    assert "Cefuroxime" not in gate.text and 'name="code"' in gate.text and "0503" in gate.text  # the hint
     assert client.get(f"/f/{token}/audio").status_code == 404
     assert client.get(f"/f/{token}/offline").status_code == 404
-    bad = client.post(f"/f/{token}/unlock", data={"code": "1111"})
-    assert bad.status_code == 403 and "Cefuroxime" not in bad.text
-    ok = client.post(f"/f/{token}/unlock", data={"code": "1958"}, follow_redirects=False)
-    assert ok.status_code == 303
+    for wrong in ("1111", "0612", "1984"):  # month-day order and the old year-of-birth PIN do not open it
+        bad = unlock(client, token, wrong)
+        assert bad.status_code == 403 and "Cefuroxime" not in bad.text
+    assert unlock(client, token).status_code == 303
     assert "Cefuroxime" in client.get(f"/f/{token}").text  # the cookie now opens it
     raw = json.dumps(json.loads(share.LINKS_PATH.read_text(encoding="utf-8")))
-    assert "1958" not in raw  # only a salted hash is kept
-    assert "1958" not in (main.APPROVAL_LOG.read_text(encoding="utf-8"))
-    act(client, sid, "code", code="2468")  # a new code: the old cookie no longer opens it
-    assert "Cefuroxime" not in client.get(f"/f/{token}").text
-    act(client, sid, "nocode")
-    assert "Cefuroxime" in TestClient(main.app).get(f"/f/{token}").text  # code off: opens for anyone
-    assert act(client, sid, "code", code="12a4").headers["location"].endswith("share=code-bad")
+    assert FAMILY_PIN not in raw  # only a salted hash is kept
+    assert FAMILY_PIN not in main.APPROVAL_LOG.read_text(encoding="utf-8")
+    act(client, sid, "change")  # pressing the button again keeps the same PIN: this phone stays open
+    assert "Cefuroxime" in client.get(f"/f/{token}").text
+    assert "Cefuroxime" not in TestClient(main.app).get(f"/f/{token}").text  # a new phone types it
 
 
-def test_five_wrong_codes_lock_the_link(client):
+def test_no_discharge_date_means_no_family_link_never_a_guess(client):
+    r = client.post("/paste", data={"text": FREE_FORM}, follow_redirects=False)
+    sid = r.headers["location"].rsplit("/", 1)[1]
+    keys = {it.key: "on" for it in main.views.review_items(main._result(sid))}
+    client.post(f"/review/{sid}/approve", data={**keys, "plan": "on"})
+    assert main._result(sid).plan.dod is None  # "DOD 12.06.2026" in a free-form note is not read
+    assert act(client, sid, "create").headers["location"].endswith("share=no-date")
+    assert share.for_summary(sid, main._sha(main._text(sid))) is None
+    assert "no family PIN" in client.get(f"/sheet/{sid}?lang=hi").text
+
+
+def test_an_old_link_with_no_pin_no_longer_opens(client):
     sid = approved_sid(client)
-    act(client, sid, "create", code="4321")
+    act(client, sid, "create")
+    token = token_of(sid)
+    share.set_code(token, "")  # as made before v2.27, when the code was optional
+    assert client.get(f"/f/{token}").status_code == 404
+
+
+def test_five_wrong_pins_lock_the_link(client):
+    sid = approved_sid(client)
+    act(client, sid, "create")
     token = token_of(sid)
     for _ in range(share.MAX_FAILS):
-        client.post(f"/f/{token}/unlock", data={"code": "0000"})
-    r = client.post(f"/f/{token}/unlock", data={"code": "4321"}, follow_redirects=False)
+        unlock(client, token, "0000")
+    r = unlock(client, token)
     assert r.status_code == 403  # locked even with the right code
 
 
@@ -196,58 +219,36 @@ def test_offline_copy_has_everything_inside_with_the_audio(client):
     assert "Cefuroxime" in html and 'name="robots" content="noindex' in html
     act(client, sid, "create")
     token = token_of(sid)
-    fam = client.get(f"/f/{token}").text
-    assert 'name="year"' in fam and f"/f/{token}/audio" not in fam  # the year of birth first
-    assert client.get(f"/f/{token}/audio").status_code == 404
-    assert "data:audio" not in client.get(f"/f/{token}/offline").text  # no audio in the copy either
-    client.post(f"/f/{token}/listen", data={"year": YEAR, "lang": "hi"})
+    assert client.get(f"/f/{token}/audio?lang=hi").status_code == 404  # the family PIN first
+    unlock(client, token)
     fam = client.get(f"/f/{token}").text
     assert f"/f/{token}/audio?lang=hi" in fam  # the family hears the same audio
     assert client.get(f"/f/{token}/audio?lang=hi").content == MP3
     assert "data:audio/mpeg;base64," in client.get(f"/f/{token}/offline").text
 
 
-def test_the_family_link_plays_the_elevenlabs_voice_only_after_the_year_of_birth(client):
+def test_the_family_link_plays_the_elevenlabs_voice_only(client):
     sid = approved_sid(client)
     act(client, sid, "create")
     token = token_of(sid)
+    unlock(client, token)
     res = main._result(sid)
     for lang in ("hi", "en"):
         page = client.get(f"/f/{token}?lang={lang}").text
-        assert 'id="speak"' not in page and "speechSynthesis.speak" not in page.split("speakBtn")[0]
-        assert 'name="year"' not in page  # no voice made yet: no box to type into
+        assert 'id="speak"' not in page and "/audio" not in page  # no phone voice; no voice made yet
     offline = audio.path_for(main._speech(res, "hi")[0], "offline")  # an offline (Piper) file is not played
     offline.parent.mkdir(parents=True, exist_ok=True)
     offline.write_bytes(b"RIFF" + b"\x00" * 4000)
-    assert 'name="year"' not in client.get(f"/f/{token}?lang=hi").text
+    assert f"/f/{token}/audio" not in client.get(f"/f/{token}?lang=hi").text
+    assert client.get(f"/f/{token}/audio?lang=hi").status_code == 404
     for lang in ("hi", "en"):
         audio.path_for(main._speech(res, lang)[0], "cloud").write_bytes(MP3)
     page = client.get(f"/f/{token}?lang=en").text
-    assert 'name="year"' in page and "year of birth" in page
-    r = client.post(f"/f/{token}/listen", data={"year": "1990", "lang": "en"}, follow_redirects=True)
-    assert (
-        "यह मरीज़ के जन्म का साल नहीं है" in r.text and client.get(f"/f/{token}/audio?lang=en").status_code == 404
-    )
-    client.post(f"/f/{token}/listen", data={"year": "1983", "lang": "en"})  # either possible year works
-    page = client.get(f"/f/{token}?lang=en").text
-    assert f'src="/f/{token}/audio?lang=en"' in page and 'name="year"' not in page
+    assert f'src="/f/{token}/audio?lang=en"' in page
     assert client.get(f"/f/{token}/audio?lang=en").content == MP3
     assert client.get(f"/f/{token}/audio?lang=hi").content == MP3
-    other = TestClient(main.app)  # another phone with the same link must type the year itself
+    other = TestClient(main.app)  # another phone with the same link must type the family PIN itself
     assert other.get(f"/f/{token}/audio?lang=en").status_code == 404
-
-
-def test_five_wrong_years_lock_the_family_audio(client):
-    sid = approved_sid(client)
-    act(client, sid, "create")
-    token = token_of(sid)
-    audio.AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-    for lang in ("hi", "en"):
-        audio.path_for(main._speech(main._result(sid), lang)[0], "cloud").write_bytes(MP3)
-    for _ in range(5):
-        client.post(f"/f/{token}/listen", data={"year": "1900", "lang": "hi"})
-    r = client.post(f"/f/{token}/listen", data={"year": YEAR, "lang": "hi"}, follow_redirects=True)
-    assert "wait 5 minutes" in r.text and client.get(f"/f/{token}/audio?lang=hi").status_code == 404
 
 
 def test_listen_reads_the_checked_speech_text_not_the_display_text(client):
@@ -352,6 +353,7 @@ def test_the_english_sheet_qr_opens_the_english_family_view(client):
     hi = client.get(f"/sheet/{sid}?lang=hi").text
     assert f"/f/{token}?lang=en" in en  # the printed QR and the link both carry the language
     assert f"/f/{token}?lang=en" not in hi and f"/f/{token}" in hi
+    unlock(client, token)
     family_en = client.get(f"/f/{token}?lang=en").text
     assert '<article class="sheet" lang="en"' in family_en
     assert 'id="speak"' not in family_en  # the family link plays the ElevenLabs voice only

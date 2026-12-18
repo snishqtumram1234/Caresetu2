@@ -182,13 +182,17 @@ python FULL_CODE/scripts/add_reviewer.py --list
 - Without a list (a fresh clone), the app runs in demo mode on this computer only, with no PIN; the review page
   says so.
 
-**Audio PIN: the patient's year of birth.** The Hindi and English audio (ElevenLabs, voice George) is made only
-after typing the patient's year of birth, and the family link (QR) plays it only after the family types it too.
-A summary gives the age, not the year of birth, so the year is worked out from the summary itself: admission
-year minus age (the discharge year when there is no admission date). The birthday is not in the summary, so
-both possible years are accepted (age 49 in 2026: 1976 or 1977). All 2,000 pack summaries have an age and a
-date. A summary with no age or no date has no audio PIN: its audio cannot be made, and the page says why.
-The family link never uses the phone's own voice: only the ElevenLabs file made from the approved plan.
+**Family link, QR and voice: one button.** On the approved sheet, the card "Family link, QR code and voice"
+makes the link, prints its QR code and makes the voice in Hindi and English (ElevenLabs, voice George) in the
+same press, after the reviewer PIN and the consent tick. Each voice file is made once per plan; pressing again
+costs nothing. If ElevenLabs refuses (credits used up, key refused), the link still works and the card says
+why, with the credits left and needed. The family link plays only the ElevenLabs voice, never the phone's own
+voice or the offline one.
+- **Family PIN = the day and month of discharge** (4 digits, DDMM: 10 June is 1006), taken from the summary's
+  own discharge date. It is always on and is asked only when a phone opens the link (5 wrong = 5 minutes
+  locked). All 2,000 pack summaries have a discharge date; a summary without one gets no family link.
+- Limit: the printed sheet shows the discharge date, so the PIN guards the link (a forwarded link, a photo of
+  the QR code) more than a lost paper sheet.
 
 **Demo.** `FULL_CODE/docs/DEMO_SCRIPT.md` is a 5-minute script, rehearsed in the app. Before each run, stop
 the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approvals and reviewer Hindi to
