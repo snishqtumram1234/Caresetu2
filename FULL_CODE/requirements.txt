@@ -1,4 +1,5 @@
 numpy
+pandas  # needed by the official evaluate.py
 textstat
 segno
 fastapi

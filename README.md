@@ -103,7 +103,7 @@ Windows: `.venv\Scripts\activate` · Linux / macOS: `source .venv/bin/activate`
 python -m pip install -r FULL_CODE/requirements.txt
 ```
 For exactly the versions every check passed with, install the lockfile instead:
-`python -m pip install -r FULL_CODE/requirements-lock.txt` (all 39 packages pinned, dependencies included).
+`python -m pip install -r FULL_CODE/requirements-lock.txt` (all 42 packages pinned, dependencies included).
 
 ### 1. Get the official pack (required)
 
