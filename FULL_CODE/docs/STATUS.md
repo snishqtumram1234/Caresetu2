@@ -271,6 +271,23 @@ Newest entry first. Read this first.
 - Tests: tests/test_safety.py (34). All 502 tests pass. Dev 1.0000, 0 penalties; the 300 test predictions are
   byte-identical to v2.4; check_all on 2,000: 0 crashes, 0 alarms, Hindi 0 fails.
 
+## v2.25 (2026-12-18): participant-guide gaps: lockfile, paste limit, no pickle, README declarations
+
+- `requirements-lock.txt`: the 37 packages of `requirements.txt` and their dependencies, pinned to the versions
+  every check passed with. `pip install --dry-run -r` it in our venv: 37 already satisfied, nothing to install;
+  `pip check`: no broken requirements.
+- Web app: `/paste` and `/review/<id>/edit` refuse an empty text (400) or one over 50,000 characters (413; the
+  pack's longest summary is 5,341). Nothing is stored when refused. Tests: 2 in `test_app.py`.
+- `scripts/ml_train.py` caches features as JSON, not pickle. Checked: the JSON cache round-trips identically,
+  and 200 random records equal freshly computed features. The model itself is an `.npz` loaded with
+  `allow_pickle` off (NumPy's default). The old `outputs/ml/feats.pkl` is no longer read.
+- README: new "AI usage", "Originality" and "Licences" sections (licences read from each installed package's
+  metadata); a note that the final line model was trained on the text of all 2,000 summaries (rule labels,
+  never the answer key) and is used on 0 of them (measured over all 2,000 with a check that does catch the
+  flag on a summary with no headings); numbers brought up to date.
+- Not done: the originality declaration is the team's to confirm; the reviewer list (`add_reviewer.py`) is
+  still empty, so the app is in demo mode until a reviewer is added.
+
 ## v2.24 (2026-12-17): Hindi checking sheet for a Hindi reader
 
 - New `scripts/hindi_check_sheet.py` writes `outputs/hindi_check/hindi_check_sheet.html` (A4 landscape, 7

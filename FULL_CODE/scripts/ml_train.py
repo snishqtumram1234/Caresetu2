@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import collections
 import json
-import pickle
 import sys
 import time
 
@@ -32,13 +31,14 @@ KEY = ("MED", "STOP", "WARN", "FOLLOWUP", "DIET", "ACTIVITY", "NARRATIVE")
 def load():
     path = config.OUTPUTS_DIR / "ml" / "lines.jsonl"
     recs = [json.loads(line) for line in open(path, encoding="utf-8")]
-    cache = config.OUTPUTS_DIR / "ml" / "feats.pkl"
+    # feature names are plain strings, so the cache is JSON: loading it cannot run code (no pickle)
+    cache = config.OUTPUTS_DIR / "ml" / "feats.json"
     if cache.exists() and cache.stat().st_mtime > path.stat().st_mtime:
-        feats = pickle.loads(cache.read_bytes())
+        feats = json.loads(cache.read_text(encoding="utf-8"))
     else:
         t = time.time()
         feats = [linemodel.line_features([x for x, _ in r["rows"]]) for r in recs]
-        cache.write_bytes(pickle.dumps(feats))
+        cache.write_text(json.dumps(feats, ensure_ascii=False), encoding="utf-8")
         print(f"features for {len(recs)} records in {time.time() - t:.0f}s")
     return recs, feats
 

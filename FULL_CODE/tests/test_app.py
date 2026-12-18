@@ -170,3 +170,25 @@ def test_sheet_shows_taper_steps_strength_and_pending_result(client):
     assert "Strength on the pack: 100 mcg" in en and "not ready when you left hospital" in en
     hi = client.get(f"/sheet/{sid}?lang=hi").text
     assert "40 mg 5 दिन → 20 mg 3 दिन" in hi and "100 mcg" in hi and "रिपोर्ट नहीं आई" in hi
+
+
+def test_paste_refuses_empty_and_overlong_text(client):
+    """An empty paste, or one far longer than any discharge summary, is refused and nothing is stored."""
+    before = len(main.PASTED)
+    r = client.post("/paste", data={"text": "   \n "}, follow_redirects=False)
+    assert r.status_code == 400 and "empty" in r.text
+    r = client.post("/paste", data={"text": "x" * (main.MAX_SUMMARY_CHARS + 1)}, follow_redirects=False)
+    assert r.status_code == 413 and "too long" in r.text
+    assert len(main.PASTED) == before
+    # the limit is well above every real summary: exactly the limit is still accepted
+    r = client.post("/paste", data={"text": PASTE.ljust(main.MAX_SUMMARY_CHARS)}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_edit_refuses_overlong_text(client):
+    sid = _paste(client)
+    before = len(main.PASTED)
+    data = {"text": "x" * (main.MAX_SUMMARY_CHARS + 1), **R}
+    r = client.post(f"/review/{sid}/edit", data=data, follow_redirects=False)
+    assert r.status_code == 413
+    assert len(main.PASTED) == before

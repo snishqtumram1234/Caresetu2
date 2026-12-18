@@ -58,6 +58,19 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
+# a pasted or edited summary: the pack's longest is 5,341 characters; anything far longer is refused
+MAX_SUMMARY_CHARS = 50_000
+
+
+def summary_text_problem(text: str) -> str | None:
+    """Why a pasted or edited summary text is refused, or None when it is fine."""
+    if not text.strip():
+        return "The summary is empty: paste the discharge summary text."
+    if len(text) > MAX_SUMMARY_CHARS:
+        return f"The summary is too long ({len(text):,} characters; at most {MAX_SUMMARY_CHARS:,})."
+    return None
+
+
 EDITED_FROM: dict[str, tuple[str, str]] = {}  # edited id -> (original id, reviewer)
 APPROVED: dict[
     str, set[str]
@@ -224,6 +237,9 @@ def open_summary(summary_id: str = Form(...)):
 
 @app.post("/paste")
 def paste(text: str = Form(...)):
+    problem = summary_text_problem(text)
+    if problem:
+        return PlainTextResponse(problem, status_code=413 if text.strip() else 400)
     sid = f"PASTED-{len(PASTED) + 1:04d}"
     PASTED[sid] = text
     return RedirectResponse(f"/review/{sid}", status_code=303)
@@ -332,6 +348,9 @@ async def teach_hindi(request: Request, sid: str):
 def edit(sid: str, text: str = Form(...), reviewer: str = Form(""), pin: str = Form("")):
     """The reviewer corrects the source text and the engine runs again; values still come only from text."""
     _text(sid)  # 404 if unknown
+    problem = summary_text_problem(text)
+    if problem:
+        return PlainTextResponse(problem, status_code=413 if text.strip() else 400)
     name, why = _reviewer({"reviewer": reviewer, "pin": pin}, sid)
     if why == "name":
         return PlainTextResponse("Type the reviewer's name to edit the summary.", status_code=400)

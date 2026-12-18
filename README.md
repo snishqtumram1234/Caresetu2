@@ -29,11 +29,11 @@ does not know; it never touches medicines, doses, dates or diagnoses.
 | **CareSetu, dev 200** (build 150 + holdout 50) | **1.0000** | **0** | **0** |
 | CareSetu, holdout 50 (never tuned on) | 1.0000 | 0 | 0 |
 
-Measured on 2026-12-17 (v2.10):
+Measured on 2026-12-18 (v2.25):
 - All 2,000 summaries: 0 crashes, 0 no-drop accounting alarms, English copy share at most 0.25 (official limit 0.50),
   Flesch-Kincaid grade 6.7 on average and 8.4 at most (target: about Class 8).
 - Every Hindi text passes the official translation check, and no Hindi text has a line left in English.
-- 647 automated tests pass.
+- 825 automated tests pass.
 
 `FULL_CODE/docs/SCORES.md` explains what these numbers do and do not mean. A score of 1.0000 on dev means the
 engine reads the pack's five doctor styles correctly. It does not prove the engine is right on every summary
@@ -50,7 +50,7 @@ FULL_CODE/
   app/           FastAPI web app: clinician review, fridge sheet, week timetable
   tests/         pytest (pattern snippets and hand-written stress summaries, not pack summaries)
   docs/          WHO_READS_THIS, STATUS, SCORES, DECISIONS, ASSUMPTIONS, RESPONSIBILITY, DEMO_SCRIPT, notes
-  requirements.txt, requirements-mt.txt, pyproject.toml
+  requirements.txt, requirements-lock.txt, requirements-mt.txt, requirements-audio.txt, pyproject.toml
 ```
 
 Not in git and not in the zip (listed in `.gitignore`): `data/` (the official pack), `models/` (the optional
@@ -67,6 +67,8 @@ Windows: `.venv\Scripts\activate` · Linux / macOS: `source .venv/bin/activate`
 ```
 python -m pip install -r FULL_CODE/requirements.txt
 ```
+For exactly the versions every check passed with, install the lockfile instead:
+`python -m pip install -r FULL_CODE/requirements-lock.txt` (all 37 packages pinned, dependencies included).
 
 ### 1. Get the official pack (required)
 
@@ -266,6 +268,14 @@ summary.txt ─► normalize ─► sections ─► find_meds ─► fields ─�
   and every plan it helped build is flagged for the reviewer. Trained on the rule engine's labels for the
   2,000 summaries plus 6,000 generated rewrites of them in other formats (`scripts/ml_build_data.py`,
   `scripts/ml_train.py`).
+  - **Training data and the test set.** The final model was trained on the *text* of all 2,000 summaries,
+    including the 300 test ones. Its labels come from our own rules, never from the answer key
+    (`dev_fact_key.jsonl` is read only by the scoring scripts). It does not affect any score: it is used on **0 of the 2,000** pack
+    summaries, because they all have known headings (measured on 2026-12-18). The honest measure of the
+    model is leave-one-style-out: each of the 5 doctor styles is tested by a model that never saw it
+    (`python FULL_CODE/scripts/ml_train.py --loso`).
+  - Features are cached as JSON, and the model is a NumPy `.npz` file loaded with pickle turned off, so
+    loading either one cannot run code.
 
 ## Robustness to other formats
 
@@ -311,21 +321,58 @@ These are honest limits of a hackathon tool built on synthetic data:
   computer, only after the reviewer's consent tick. A hospital would need a data agreement with it, or the
   offline voice. Its pronunciation of drug names and numbers has been listened to on test lines only, not
   checked by a native speaker on every plan. The offline file is a WAV (about 8 MB for 3 minutes).
+- **Pasted text.** The web app refuses an empty paste or one over 50,000 characters (the pack's longest
+  summary is 5,341). It runs on one computer for one reviewer at a time; it is not built for public access.
 - **Not medical advice.** Every plan must be checked by the treating clinician (see
   `FULL_CODE/docs/RESPONSIBILITY.md`).
 
 More: `FULL_CODE/docs/WHO_READS_THIS.md`, `ASSUMPTIONS.md`, `RESPONSIBILITY.md`, `DEMO_SCRIPT.md`, `DECISIONS.md`, `STATUS.md`.
 
-## Tools and credits
+## AI usage
 
-- **Python packages:** numpy, textstat, FastAPI, uvicorn, Jinja2, pytest and ruff (`FULL_CODE/requirements.txt`).
-- **Optional translator:** ctranslate2 and sentencepiece, plus torch, transformers and huggingface_hub for the
-  one-time conversion.
-- **Translator model:** Meta NLLB-200 distilled 1.3B (CC-BY-NC 4.0).
-- **Hindi font:** Noto Sans Devanagari (SIL Open Font Licence 1.1), bundled in `FULL_CODE/app/static/fonts/` with
-  its licence, so the sheet looks the same offline and in print.
-- **Hindi audio (optional):** ElevenLabs text-to-speech API (voice George, eleven_multilingual_v2); offline
-  Piper (`piper-tts`) with the rhasspy "hi_IN-pratham-medium" voice (CC-BY-NC-SA 4.0).
-- **Glossary and drug reference:** from the official pack only; no outside clinical data.
-- **Built with an AI coding assistant** (Claude Code). The build rules and work plan it followed are in
-  `FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).
+**Inside the product.** No large language model reads a summary or writes a plan. Every medicine, dose,
+frequency, duration and date is read by the rules in `FULL_CODE/caresetu/`.
+
+| Model or API | Used for | Where it runs | Needed for the scored submission? |
+|---|---|---|---|
+| Our line model (logistic regression, NumPy) | Finding medicine and other lines when headings are unknown; never reads values | On the computer | No (used on 0 pack summaries) |
+| Meta NLLB-200 distilled 1.3B | Hindi for English advice lines the phrase bank does not know; checked line by line | On the computer, optional | No |
+| ElevenLabs text-to-speech, eleven_multilingual_v2, voice George | Hindi audio of an approved plan | Cloud, optional, after a consent tick | No |
+| Piper, voice hi_IN-pratham-medium | Hindi audio without the cloud | On the computer, optional | No |
+
+**To build it.** The code, tests and documents were written with an AI coding assistant, **Claude Code
+(Anthropic, Claude models)**, under the team's direction. The rules it was given and the work plan are in
+`FULL_CODE/docs/build/` (CLAUDE.md, ROADMAP.md).
+
+## Originality
+
+- The team declares that all application code in this repository was written for this hackathon: no code
+  from past projects or other hackathons, and none copied from another team.
+- No templates or starter code were used. The official `evaluate.py` is not copied: `selfcheck.py` imports
+  it read-only to run its checks. The glossary and drug reference come only from the official pack.
+- The git history is kept as it was written; no commit has been rewritten.
+
+## Licences
+
+| Package or asset | Licence | Used for |
+|---|---|---|
+| numpy | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) | line model, maths |
+| textstat | MIT | readability grade |
+| FastAPI | MIT | web app |
+| Starlette, uvicorn | BSD-3-Clause | web app server |
+| Jinja2 | BSD-3-Clause | web page templates |
+| python-multipart | Apache-2.0 | web forms |
+| pydantic | MIT | FastAPI request checks |
+| httpx | BSD-3-Clause | tests of the web app |
+| pytest, ruff | MIT | tests and lint |
+| ctranslate2 (optional) | MIT | running the translator |
+| sentencepiece (optional) | Apache-2.0 | translator tokens |
+| torch, transformers, huggingface_hub (optional, one-time conversion) | BSD-style / Apache-2.0 | converting the translator |
+| NLLB-200 distilled 1.3B (optional model) | CC-BY-NC 4.0, non-commercial | Hindi translation |
+| piper-tts (optional) | GPL-3.0-or-later; installed separately, not bundled | offline Hindi audio |
+| hi_IN-pratham-medium voice (optional) | CC-BY-NC-SA 4.0 | offline Hindi audio |
+| ElevenLabs API (optional) | ElevenLabs terms of service | cloud Hindi audio |
+| Noto Sans Devanagari font | SIL Open Font Licence 1.1 (licence file bundled) | Hindi on screen and in print |
+
+Versions are pinned in `FULL_CODE/requirements-lock.txt`. Licences were read from each installed package's
+own metadata on 2026-12-18.
