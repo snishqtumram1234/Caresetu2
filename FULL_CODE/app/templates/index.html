@@ -3,7 +3,7 @@
 <h1>Open a discharge summary</h1>
 <p class="lede"><b>{{ "{:,}".format(n_total) }} summaries loaded</b> from the official pack. The engine is deterministic rules plus a
 small line model that only finds sections in unfamiliar layouts; such plans are always flagged. Every medicine, dose and
-date comes from the summary. A clinician approves under their own name before anything is printed.</p>
+date comes from the summary. A clinician approves with their PIN before anything is printed.</p>
 <p><a class="btn sec" href="/samples?n=10">▶ See 10 random summaries → care plans</a></p>
 <div class="cols">
   <form class="card" method="post" action="/open">

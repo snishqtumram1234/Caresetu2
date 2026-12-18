@@ -74,7 +74,7 @@ FAMILY_PATHS = ("/f/", "/static/")
 OPEN_PATHS = ("/login", "/logout")
 PROXY_HEADERS = ("x-forwarded-for", "forwarded", "cf-connecting-ip", "x-real-ip")
 SESSION_COOKIE = "cs_staff"
-SESSION_HOURS = 12
+SESSION_IDLE_MINUTES = 30  # a sign-in ends after 30 minutes with no click, or when the browser closes
 _SESSION_KEY = secrets.token_bytes(32)  # a restart signs everybody out
 CLIENT: contextvars.ContextVar[str] = contextvars.ContextVar("client", default="")
 
@@ -91,7 +91,7 @@ def _sign(value: str) -> str:
 
 
 def session_cookie(rid: str) -> str:
-    value = f"{rid}|{int(time.time()) + SESSION_HOURS * 3600}"
+    value = f"{rid}|{int(time.time()) + SESSION_IDLE_MINUTES * 60}"
     return f"{value}|{_sign(value)}"
 
 
@@ -105,6 +105,13 @@ def session_reviewer(request: Request) -> str | None:
     if int(expiry) < time.time() or rid not in reviewers.load():
         return None
     return rid
+
+
+def _set_session(response, request: Request, rid: str) -> None:
+    """The sign-in cookie: a browser-session cookie (no max age, so closing the browser ends it), signed, with
+    an expiry 30 minutes ahead that every staff page view moves forward (idle sign-out)."""
+    https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+    response.set_cookie(SESSION_COOKIE, session_cookie(rid), httponly=True, samesite="lax", secure=https)
 
 
 def _staff_allowed(request: Request) -> str:
@@ -121,8 +128,12 @@ async def _guard(request: Request, call_next):
     path = request.url.path
     family = path.startswith(FAMILY_PATHS)
     CLIENT.set(_client_id(request))
+    rid = None
+    request.state.signed_in = False
     if not family and not path.startswith(OPEN_PATHS):
         state = _staff_allowed(request)
+        rid = session_reviewer(request) if state == "ok" and reviewers.enabled() else None
+        request.state.signed_in = rid is not None
         if state == "login":
             if request.method == "GET":
                 return RedirectResponse("/login?next=" + urllib.parse.quote(path), status_code=303)
@@ -132,6 +143,9 @@ async def _guard(request: Request, call_next):
                 "Not available from this network: no reviewer PINs are set up.", status_code=403
             )
     response = await call_next(request)
+    cookies_set = b" ".join(v for k, v in response.raw_headers if k == b"set-cookie")
+    if rid and SESSION_COOKIE.encode() not in cookies_set:
+        _set_session(response, request, rid)  # still active: the 30 idle minutes start again
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive, nosnippet"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -310,7 +324,11 @@ def is_approved(sid: str) -> bool:
     return "plan" in done and all(item.key in done for item in views.review_items(res))
 
 
-LOGIN_MESSAGES = {"pin": "Wrong PIN.", "locked": REFUSED["locked"], "out": "Signed out."}
+LOGIN_MESSAGES = {
+    "pin": "Wrong PIN.",
+    "locked": REFUSED["locked"],
+    "out": "Locked. Type your PIN to go on.",
+}
 
 
 def _safe_next(target: str) -> str:
@@ -337,20 +355,13 @@ async def login(request: Request):
         return RedirectResponse(f"/login?{q}", status_code=303)
     _log({"action": "sign_in", "reviewer": rid, "time": _now()})
     r = RedirectResponse(target, status_code=303)
-    https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
-    r.set_cookie(
-        SESSION_COOKIE,
-        session_cookie(rid),
-        max_age=SESSION_HOURS * 3600,
-        httponly=True,
-        samesite="lax",
-        secure=https,
-    )
+    _set_session(r, request, rid)
     return r
 
 
 @app.post("/logout")
 def logout():
+    """The lock button (top right): ends this browser's sign-in and goes back to the PIN page."""
     r = RedirectResponse("/login?msg=out", status_code=303)
     r.delete_cookie(SESSION_COOKIE)
     return r

@@ -1,5 +1,12 @@
 # STATUS — read this first
 
+## v2.28 (2026-12-18): the PIN is asked at the start; lock button
+
+- The sign-in cookie is now a browser-session cookie (closing the browser ends it) and ends after 30 minutes
+  with no click (each staff page view moves it forward); it was 12 hours and survived a closed browser.
+- "🔒 Lock · PIN page" at the top right of every staff page signs out and opens the PIN page.
+- 873 tests pass (3 new: session cookie and idle sign-out, the lock button, no button in demo mode).
+
 ## v2.27 (2026-12-18): one card for family link, QR and voice; family PIN = discharge day and month
 
 - The sheet's separate audio card is gone. The card "Family link, QR code and voice" makes the link, prints the

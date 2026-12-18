@@ -252,3 +252,39 @@ def test_a_line_not_in_this_plan_cannot_be_saved(client):
     sid = paste(client)
     client.post(f"/review/{sid}/hindi", data={"en_m0": "Take 10 tablets now", "hi_m0": FIXED})
     assert not P.LEARNED
+
+
+def test_sign_in_ends_when_the_browser_closes_or_after_30_idle_minutes(client, monkeypatch):
+    reviewers.add("4821")
+    r = login(client, "4821")
+    cookie = r.headers["set-cookie"]
+    assert (
+        main.SESSION_COOKIE in cookie and "max-age" not in cookie.lower() and "expires" not in cookie.lower()
+    )
+    assert client.get("/").status_code == 200
+    now = main.time.time()
+    monkeypatch.setattr(
+        main.time, "time", lambda: now + 29 * 60
+    )  # each page view starts the 30 minutes again
+    assert client.get("/").status_code == 200
+    monkeypatch.setattr(main.time, "time", lambda: now + 58 * 60)
+    assert client.get("/").status_code == 200
+    monkeypatch.setattr(main.time, "time", lambda: now + 90 * 60)  # 32 minutes with no click
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+
+
+def test_the_lock_button_goes_back_to_the_pin_page(client):
+    reviewers.add("4821")
+    login(client, "4821")
+    page = client.get("/").text
+    assert 'action="/logout"' in page and "Lock · PIN page" in page
+    r = client.post("/logout", follow_redirects=False)
+    assert r.headers["location"] == "/login?msg=out"
+    assert "Type your PIN" in client.get("/login?msg=out").text
+    assert client.get("/", follow_redirects=False).status_code == 303  # locked: the PIN again
+    assert "Lock · PIN page" not in client.get("/login").text
+
+
+def test_demo_mode_has_no_lock_button(client):
+    assert "Lock · PIN page" not in client.get("/").text

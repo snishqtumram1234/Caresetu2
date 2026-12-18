@@ -176,7 +176,8 @@ python FULL_CODE/scripts/add_reviewer.py --list
 ```
 - The list is kept in `outputs/reviewers.json`, which is not in git: a random id per PIN (`R-3f9a1c`) and the
   PIN as a salted PBKDF2-SHA256 hash. No name is asked, stored, shown or logged anywhere.
-- With a list, every staff page needs a sign-in with a PIN (`/login`, 12 hours). Approving, saving Hindi,
+- With a list, every staff page needs a sign-in with a PIN (`/login`). It ends when the browser closes, after
+  30 minutes with no click, or with the 🔒 Lock button (top right). Approving, saving Hindi,
   editing the source and making a family link need the PIN again. 5 wrong PINs from one browser lock PIN
   entry for 5 minutes; 30 wrong PINs from all browsers together lock it for everyone (guessing).
 - Without a list (a fresh clone), the app runs in demo mode on this computer only, with no PIN; the review page

@@ -10,14 +10,15 @@
 <meta name="format-detection" content="telephone=no">
 <title>{% block title %}CareSetu 2.0{% endblock %}</title>
 {% if inline_css %}<style>{{ inline_css|safe }}</style>
-{% else %}<link rel="stylesheet" href="/static/style.css?v=3.5">
+{% else %}<link rel="stylesheet" href="/static/style.css?v=3.6">
 <script src="/static/app.js?v=3.3" defer></script>{% endif %}
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 <header class="topbar no-print">
   {% if mode in ('family', 'offline') %}<span class="brand"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 19h30M5 19V7M29 19V7M5 7c6 7 18 7 24 0M11 19v-6M17 19v-5M23 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>CareSetu 2.0</span>
   {% else %}<a class="brand" href="/" aria-label="CareSetu 2.0 home"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 19h30M5 19V7M29 19V7M5 7c6 7 18 7 24 0M11 19v-6M17 19v-5M23 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>CareSetu 2.0</a>
-  <span class="tag">clinician-assisting discharge care plans · synthetic data · not medical advice</span>{% endif %}
+  <span class="tag">clinician-assisting discharge care plans · synthetic data · not medical advice</span>
+  {% if request is defined and request.state.signed_in %}<form method="post" action="/logout" class="lockform"><button type="submit" class="sec lockbtn" title="Lock the app and go back to the PIN page">🔒 Lock · PIN page</button></form>{% endif %}{% endif %}
 </header>
 {% block stepper %}{% endblock %}
 <main>{% block content %}{% endblock %}</main>

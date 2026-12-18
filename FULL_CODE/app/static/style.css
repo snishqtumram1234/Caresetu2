@@ -52,6 +52,8 @@ code { font-family: var(--mono); font-size: .9em; background: rgba(0,0,0,.05); p
          text-decoration: none; }
 .brand svg { width: 34px; height: 22px; }
 .tag { color: var(--muted); font-size: .92rem; }
+.lockform { margin: 0 0 0 auto; }
+.lockbtn { padding: 6px 14px; font-size: .95rem; white-space: nowrap; }
 .stepper { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--line); }
 .step { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px; border-radius: 999px;
         font-weight: 700; font-size: .95rem; text-decoration: none; color: var(--ink); border: 1.5px dashed var(--line2); background: #fff; }
