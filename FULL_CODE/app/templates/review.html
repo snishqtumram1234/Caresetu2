@@ -17,7 +17,7 @@
 {% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}"><b>Readability score: {{ "%.1f"|format(reading.score) }}</b> (<abbr title="A school-grade estimate of how hard the English plan is to read: lower is easier">Flesch-Kincaid grade</abbr>) · readable by about <b>Class {{ reading['class'] }}</b> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}
 </div>
 
-{% if not pin_needed %}<p class="banner warn">⚠ Demo mode (CARESETU_DEMO=1, no accounts): no sign-in and no PIN is checked.</p>{% endif %}
+{% if not pin_needed %}<p class="banner warn">⚠ Demo mode (no staff accounts on this computer): no sign-in and no PIN is checked.</p>{% endif %}
 {% if error.startswith('reviewer-') %}<p class="banner err" role="alert">✖ Not saved. {% if error == 'reviewer-pin' %}Wrong PIN: type your own approval PIN. After 5 wrong tries in a row, entry is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong tries: entry is locked for 5 minutes.{% endif %}</p>{% endif %}
 {% if edited_from %}<p class="banner info">ℹ Edited from {{ edited_from[0] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
 

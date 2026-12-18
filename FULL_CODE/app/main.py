@@ -70,10 +70,10 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 # Who may open the staff pages (upload, review, approve, edit, sheet tools, admin):
 # - accounts exist (outputs/accounts.json, or the CARESETU_ACCOUNTS secret on Render): only a browser signed
 #   in with a username and password (/login). The login page is always the first page.
-# - no accounts yet: on this computer, /login sends to /setup (make the first admin account); from anywhere
-#   else the staff pages are closed. A request through a proxy or tunnel (X-Forwarded-For, Forwarded,
-#   CF-Connecting-IP, X-Real-IP) is never "this computer".
-# - CARESETU_DEMO=1 with no accounts (the automated tests): this computer only, no sign-in.
+# - no accounts yet, on this computer: demo mode (the default, so a judge can open it with no account): no
+#   sign-in and no approval PIN. With CARESETU_DEMO=0, /login sends to /setup (make the first admin account)
+#   instead. From anywhere else the staff pages are closed. A request through a proxy or tunnel
+#   (X-Forwarded-For, Forwarded, CF-Connecting-IP, X-Real-IP) is never "this computer".
 # Family links (/f/...) and the style files are open; a family link has its own PIN.
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 FAMILY_PATHS = ("/f/", "/static/")
@@ -127,8 +127,9 @@ def _this_computer(request: Request) -> bool:
 
 
 def demo_mode() -> bool:
-    """No accounts and CARESETU_DEMO=1: this computer only, no sign-in (the automated tests use this)."""
-    return not accounts.enabled() and os.environ.get("CARESETU_DEMO", "").strip() == "1"
+    """No accounts and CARESETU_DEMO not "0" (the default): this computer only, no sign-in and no PIN.
+    Once any staff account exists, sign-in is required again."""
+    return not accounts.enabled() and os.environ.get("CARESETU_DEMO", "1").strip() != "0"
 
 
 def _staff_allowed(request: Request) -> str:

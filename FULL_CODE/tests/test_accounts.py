@@ -124,8 +124,8 @@ def test_the_render_secret_round_trip_keeps_hashes_only():
 
 @pytest.fixture()
 def secured(monkeypatch):
-    """No demo mode: the app as it runs for real."""
-    monkeypatch.delenv("CARESETU_DEMO", raising=False)
+    """No demo mode: the app as it runs with demo mode turned off."""
+    monkeypatch.setenv("CARESETU_DEMO", "0")
 
 
 def login(client, username="dr.test", password=PASSWORD, next="/"):
@@ -151,6 +151,16 @@ def test_staff_pages_need_a_sign_in(client):
     assert "Upload a discharge summary" in page and "dr.test · doctor" in page
     log = main.APPROVAL_LOG.read_text(encoding="utf-8")
     assert '"sign_in_refused"' in log and "wrong-password" not in log and PASSWORD not in log
+
+
+def test_fresh_copy_opens_with_no_sign_in_on_this_computer(client, monkeypatch):
+    """A judge's fresh copy: no accounts and no CARESETU_DEMO set, so no login page and no PIN."""
+    monkeypatch.delenv("CARESETU_DEMO", raising=False)
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 200 and "Upload a discharge summary" in r.text
+    assert client.get("/login", follow_redirects=False).headers["location"] == "/"
+    accounts.add("dr.test", PASSWORD, "doctor", "4821")  # once an account exists, sign-in is back
+    assert client.get("/", follow_redirects=False).headers["location"].startswith("/login")
 
 
 def test_no_accounts_this_computer_goes_to_first_start_setup(client, secured):

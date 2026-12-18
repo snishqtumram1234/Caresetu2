@@ -21,6 +21,41 @@ duration and date in the output comes from the summary itself. The scored submis
 download. An optional offline translator (below) helps only with English advice lines the Hindi phrase bank
 does not know; it never touches medicines, doses, dates or diagnoses.
 
+## For judges: quick start (no account, no password)
+
+Everything below runs from the project root (the folder holding this README). Python 3.11 or newer.
+
+1. Install (numpy, pandas, FastAPI and a few small packages; no GPU, no API key):
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate            (Windows)   or   source .venv/bin/activate   (macOS / Linux)
+   python -m pip install -r FULL_CODE/requirements.txt
+   ```
+2. Put the official H2 pack in the project root, so that `evaluate.py` and `data/` sit next to this README.
+   Either unzip your copy of `H2_Discharge_Summary_to_Care_Plan.zip` there, or download it with:
+   ```
+   python FULL_CODE/scripts/get_pack.py
+   ```
+3. Score the submitted file with the official scorer:
+   ```
+   python evaluate.py --submission submission/H2_predictions.jsonl --truth <test fact key>.jsonl
+   ```
+   Without the test key, score the dev split instead (should give PRIMARY 1.0000 with 0 hard penalties):
+   ```
+   python FULL_CODE/scripts/make_submission.py --split dev --out dev_predictions.jsonl
+   python evaluate.py --submission dev_predictions.jsonl --truth data/dev_fact_key.jsonl
+   ```
+   To check that the code makes exactly the submitted file: `python FULL_CODE/scripts/make_submission.py`
+   rewrites `submission/H2_predictions.jsonl`, and the file should be unchanged.
+4. Open the web app (no sign-in, no approval PIN on your own computer):
+   ```
+   cd FULL_CODE
+   python -m uvicorn app.main:app --port 8000
+   ```
+   Then open http://127.0.0.1:8000, paste or upload a summary (any file in `data/summaries/`, or the
+   "Samples" page), approve it and open the fridge sheet. The optional family link (made on the sheet page)
+   asks for a 4-digit family PIN: the day and month of discharge in the summary (DDMM, e.g. 10 June is 1006).
+
 ## Results (official `evaluate.py`)
 
 | Subset | PRIMARY score | Hard penalties | Hindi texts failing the checks |
@@ -33,7 +68,7 @@ Measured on 2026-12-18 (v2.25):
 - All 2,000 summaries: 0 crashes, 0 no-drop accounting alarms, English copy share at most 0.25 (official limit 0.50),
   Flesch-Kincaid grade 6.7 on average and 8.4 at most (target: about Class 8).
 - Every Hindi text passes the official translation check, and no Hindi text has a line left in English.
-- 825 automated tests pass.
+- 970 automated tests pass.
 
 `FULL_CODE/docs/SCORES.md` explains what these numbers do and do not mean. A score of 1.0000 on dev means the
 engine reads the pack's five doctor styles correctly. It does not prove the engine is right on every summary
@@ -168,14 +203,18 @@ python -m uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000.
 
-**The flow.** 1 **Sign in** (always the first page) → 2 **Upload** the summary (PDF, TXT, MD or JSON, or paste the
+**No sign-in for a local run.** With no staff accounts (a fresh copy), the app opens in demo mode on
+this computer: no sign-in page and no approval PIN. Staff sign-in starts as soon as an admin account exists
+(or with `CARESETU_DEMO=0`, which opens `/setup` to make the first admin account).
+
+**The flow (with staff accounts).** 1 **Sign in** (always the first page) → 2 **Upload** the summary (PDF, TXT, MD or JSON, or paste the
 text) and choose the patient's language (English by default, Hindi or Telugu) → 3 **Review and approve** with your
 own PIN → 4 the **fridge sheet**, week timetable and voice in that language.
 
 **Staff accounts (made by the admin).** Each doctor or nurse has a username and password to sign in, and their
 own approval PIN (4 to 8 digits).
-- **First start, on this computer:** with no accounts, the login page opens `/setup` to make the first admin
-  account. That page answers only on this computer and only until the first account exists.
+- **First start, on this computer:** with `CARESETU_DEMO=0` and no accounts, the login page opens `/setup`
+  to make the first admin account. That page answers only on this computer and only until the first account exists.
 - **The admin page** (`/admin`, the "Accounts" button top right): add or remove doctors, nurses and admins.
   Adding or removing needs the admin's own PIN. The last admin cannot be removed.
 - **Stored as hashes only** in `outputs/accounts.json` (not in git): username, role, and salted PBKDF2-SHA256
@@ -188,7 +227,8 @@ own approval PIN (4 to 8 digits).
 - **On Render** (whose free disk is wiped on every restart): the admin page shows a `CARESETU_ACCOUNTS` value
   (hashes only) to paste into the service's environment settings; it is loaded at every start. For the very
   first admin there, run `python FULL_CODE/scripts/add_account.py --add` and then `--export` on your computer.
-- `CARESETU_DEMO=1` with no accounts (used by the automated tests): this computer only, no sign-in or PIN.
+- **Demo mode** (the default with no accounts): this computer only, no sign-in or PIN. Requests from other
+  computers, or through a proxy or tunnel, still get no staff pages.
 
 **Uploads.** PDFs are read with PyMuPDF: every page's text in reading order, and ruled tables as rows.
 - **Checked:** 400 pack summaries turned into PDFs give exactly the same care plan as their text. On 100 PDFs
