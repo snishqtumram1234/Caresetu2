@@ -80,7 +80,11 @@ def name_index(path: Path = config.DRUG_REFERENCE) -> dict[str, tuple[str, str]]
 def _finder(path: Path = config.DRUG_REFERENCE) -> re.Pattern:
     names = sorted(name_index(path), key=len, reverse=True)
     return re.compile(
-        r"(?<![A-Za-z0-9])(" + "|".join(re.escape(n) for n in names) + r")(?![A-Za-z0-9])", re.I
+        # a space inside a name may be written as several ('Met  XL', 'isosorbide  dinitrate')
+        r"(?<![A-Za-z0-9])("
+        + "|".join(re.escape(n).replace(r"\ ", r"[ \t]+") for n in names)
+        + r")(?![A-Za-z0-9])",
+        re.I,
     )
 
 
@@ -89,8 +93,10 @@ def find_drugs(text: str, path: Path = config.DRUG_REFERENCE) -> list[DrugMatch]
     idx = name_index(path)
     out = []
     for m in _finder(path).finditer(text):
-        g, kind = idx[m.group(1).lower()]
-        out.append(DrugMatch(m.start(), m.end(), m.group(1), g, kind))
+        g, kind = idx[" ".join(m.group(1).lower().split())]
+        out.append(
+            DrugMatch(m.start(), m.end(), " ".join(m.group(1).split()), g, kind)
+        )  # 'Seloken  XL' -> 'Seloken XL'
     return out
 
 

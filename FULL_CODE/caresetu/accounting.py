@@ -56,6 +56,13 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
         offsets.append(pos)
         pos += len(ln) + 1
     labels = []
+    # the story of the stay names drugs given in hospital ('Treated with Tab. Azithromycin 500 mg'):
+    # those are not plan lines
+    story = (
+        {ln.no for ln in sections.header}
+        | {ln.no for key in _STORY for ln in sections.get(key)}
+        | {ln.no for key in _STORY if key in sections.headings for ln in [sections.headings[key]]}
+    )
     stopped = {ml.generic for ml in med_lines if ml.kind == "stop" and ml.generic}
     meds = set(medicine_generics)
     for hit in reference.find_drugs(text):
@@ -81,9 +88,33 @@ def account(text: str, sections: Sections, med_lines: list[MedLine], medicine_ge
         labels.append({"line": lno, "name": hit.text, "generic": hit.generic, "label": label})
         if not label:
             alarms.append({"type": "unlabelled_drug", "line": lno, "text": hit.text})
+        # a take-home drug written with its own amount ('Glimepiride 1 mg') that is on no list of the plan:
+        # it may be a medicine the patient must take (or stop) that a heading we did not know hid from us
+        negated = {x.generic for x in med_lines if x.kind == "negated" and x.generic}
+        if (
+            label.startswith("elsewhere")
+            and lno not in story
+            and reference.is_discharge_drug(hit.generic)
+            and hit.generic not in meds | stopped | negated
+            and _AMOUNT_AFTER.match(text[hit.end :])
+        ):
+            alarms.append(
+                {
+                    "type": "medicine_not_on_plan",
+                    "line": lno,
+                    "text": f"{hit.text} is written with a dose but is on no list: {lines[lno].strip()}",
+                }
+            )
+    for g in sorted(meds & stopped):
+        alarms.append(
+            {"type": "medicine_to_take_and_to_stop", "text": f"{g} is on the take list and the stop list"}
+        )
+    for g in sorted({g for g in medicine_generics if medicine_generics.count(g) > 1}):
+        alarms.append({"type": "medicine_listed_twice", "text": f"{g} is on the take list more than once"})
     return {"alarms": alarms, "drug_labels": labels, "line_kinds": kinds}
 
 
+_STORY = ("diagnosis", "history", "course", "procedure", "investigations", "condition", "footer")
 _AMOUNT_AFTER = re.compile(r"^[^,;]{0,40}?\d+(?:\.\d+)?\s*(?:mg|mcg|g|units?|iu|ml)\b", re.I)
 
 

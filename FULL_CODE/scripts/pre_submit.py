@@ -231,6 +231,7 @@ def check_git_zip() -> None:
             "uncommitted changes (the zip is built from the last commit): " + dirty.replace("\n", " | ")
         )
     top = {f.split("/")[0] for f in git("ls-tree", "-r", "--name-only", "HEAD").splitlines() if f}
+    top -= {"Dockerfile", "render.yaml", ".dockerignore"}  # Render files: left out of the zip by make_zip.py
     if top - ALLOWED_TOP:
         issues.append(f"not allowed at the top: {sorted(top - ALLOWED_TOP)}")
     if run(["git", "check-ignore", "-q", "submission/H2_predictions.jsonl"]).returncode == 0:

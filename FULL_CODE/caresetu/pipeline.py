@@ -172,6 +172,14 @@ def _parse(text: str, plan: Plan, state: dict) -> dict:
     state["entries"] = entries
     state["med_lines"] = med_lines
     acc = account(norm, sec, med_lines, [m.generic for m in plan.medicines])
+    for m in plan.medicines:  # never in the pack: a stop line whose 'stop' heading is missing looks like this
+        if not (m.frequency_code or m.slot_pattern or m.slot_doses or m.is_sos or m.taper or m.duration_type):
+            alarms.append(
+                {
+                    "type": "medicine_without_how_often_or_how_long",
+                    "text": f"{m.generic}: no frequency and no duration. Is it a medicine to stop?",
+                }
+            )
     acc["alarms"] = alarms + acc["alarms"]
     return acc
 

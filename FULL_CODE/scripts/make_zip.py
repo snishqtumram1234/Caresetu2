@@ -19,6 +19,8 @@ import _bootstrap  # noqa: F401
 from caresetu import config
 
 ALLOWED_TOP = {"README.md", "submission", "FULL_CODE", ".gitignore", "LICENSE"}
+# Render needs these at the repository root (FULL_CODE/docs/DEPLOY.md); they are not part of the submission
+DEPLOY_ONLY = {"Dockerfile", "render.yaml", ".dockerignore"}
 REQUIRED = "submission/H2_predictions.jsonl"
 
 
@@ -31,6 +33,7 @@ def main() -> None:
     ap.add_argument("--out", default=str(config.ROOT / "outputs" / "ZE2K26052_H2.zip"))
     args = ap.parse_args()
     files = [f for f in git("ls-tree", "-r", "--name-only", "-z", "HEAD").decode("utf-8").split("\0") if f]
+    files = [f for f in files if f not in DEPLOY_ONLY]
     bad = sorted({f.split("/")[0] for f in files} - ALLOWED_TOP)
     if bad:
         raise SystemExit(f"not allowed at the top of the project: {bad}")

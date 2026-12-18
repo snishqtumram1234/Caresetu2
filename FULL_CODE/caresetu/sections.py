@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import reference
 from .dates import parse_date
 
 
@@ -142,6 +143,74 @@ _WARN_TAIL_RE = re.compile(
 )  # 'Danger signs - report to Casualty immediately:'
 
 
+# Formats the pack never uses (no pack line starts with '#' or '**'; checked on all 2,000), so none of the
+# rules below can change a pack summary's sections:
+# - a Markdown heading ('## Medicines to discontinue', '**Lifestyle**'), indented or not;
+# - a medicine / stop heading with the drug on the same line, no ':' ('medicines to be stopped Tab. X 1 mg');
+# - inside the medicines or stop block, a short heading-like line with no drug ('CLINICAL HISTORY:', 'ALSO',
+#   '## Labs') ends the block, so the lines after it are never read as medicines (a drug with a dose
+#   left after it raises the 'medicine_not_on_plan' alarm in accounting).
+OTHER = "other_section"  # a heading we do not know: its lines belong to no plan section
+_MD_RE = re.compile(r"^\s*(?:#{1,6}(?=\s|[A-Za-z])|\*\*)")
+_SHORT_HEAD_RE = re.compile(r"^([A-Za-z][A-Za-z /&'-]{1,40}?)\s*:?$")
+_INLINE_NAMES = sorted(
+    ((n, k) for n, k in _NAME_TO_KEY.items() if k in ("medications", "stop") and " " in n),
+    key=lambda nk: len(nk[0]),
+    reverse=True,
+)
+
+
+def markdown_heading(line: str) -> tuple[str, str] | None:
+    """(key, rest) for a Markdown heading line, else None. An unknown one -> (OTHER, text after it)."""
+    if not _MD_RE.match(line):
+        return None
+    cand = re.sub(r"^#{1,6}\s*", "", line.strip()).replace("**", "").strip()
+    if not cand:
+        return None
+    hk = heading_key(cand)
+    if hk:
+        return hk
+    sub = cand.rstrip(": ").lower()
+    if sub in _SUB_TO_KEY:
+        return "advice:" + _SUB_TO_KEY[sub], ""
+    if _SHORT_HEAD_RE.match(cand) and len(cand.split()) <= 6:
+        return OTHER, ""
+    return OTHER, cand
+
+
+def ends_med_block(line: str) -> str | None:
+    """A short heading-like line with no drug inside the medicines / stop block -> its name, else None."""
+    body = line.strip().strip("•*-").strip()
+    m = _SHORT_HEAD_RE.match(body)
+    if not m or len(m.group(1).split()) > 4 or reference.find_drugs(body):
+        return None
+    name = m.group(1).strip()
+    if _MED_GROUP_RE.search(name):  # 'Morning:', 'SOS', 'Tablets:' may head a group of real medicines
+        return None
+    if body.endswith(":") or (name.isupper() and len(name) > 3):
+        return name
+    return None
+
+
+_MED_GROUP_RE = re.compile(
+    r"\b(?:morning|afternoon|evening|night|bedtime|noon|sos|prn|daily|once|twice|before|after|with|food|meals?"
+    r"|empty|stomach|tabs?|tablets?|caps?|capsules?|inj|injections?|inhalers?|insulin|drops?|syrups?|ointments?"
+    r"|creams?|sprays?|patch(?:es)?|continue[ds]?|new|changed?|regular|other|when|needed|weeks?|days?|months?)\b",
+    re.I,
+)
+
+
+def _inline_heading(line: str) -> tuple[str, str] | None:
+    """'medicines to be stopped Tab. Glimepiride 1 mg' (no ':') -> ('stop', 'Tab. Glimepiride 1 mg')."""
+    low = line.lower()
+    for name, key in _INLINE_NAMES:
+        if low.startswith(name + " "):
+            rest = line[len(name) :].strip()
+            if rest and reference.find_drugs(rest):
+                return key, rest
+    return None
+
+
 def heading_key(line: str) -> tuple[str, str] | None:
     """(section key, inline rest) if `line` is a section heading at column 0, else None."""
     if not line or line[0] == " ":
@@ -149,7 +218,7 @@ def heading_key(line: str) -> tuple[str, str] | None:
     m = _HEAD_RE.match(line)
     key = _NAME_TO_KEY.get(m.group(1).strip().lower()) if m else None
     if key is None:
-        return _loose_heading(line)
+        return _loose_heading(line) or _inline_heading(line)
     rest = (m.group(2) or "").strip()
     if key == "warning_signs" and _WARN_TAIL_RE.match(rest):
         rest = ""
@@ -184,14 +253,33 @@ def split_sections(text: str) -> Sections:
             current, sub = "footer", None
             sec.parts.setdefault("footer", []).append(Line(no, raw))
             continue
-        hk = heading_key(raw)
+        hk = markdown_heading(raw) or heading_key(raw)
+        if hk and hk[0].startswith("advice:"):  # '**Eating**': an advice sub-heading
+            current, sub = "advice", hk[0].split(":", 1)[1]
+            sec.headings.setdefault("advice", Line(no, raw))
+            sec.parts.setdefault("advice", [])
+            sec.advice.setdefault(sub, [])
+            continue
+        if not hk and current in ("medications", "stop"):
+            name = ends_med_block(raw)
+            if name:
+                key = _SUB_TO_KEY.get(name.lower())
+                if key:
+                    current, sub = "advice", key
+                    sec.headings.setdefault("advice", Line(no, raw))
+                    sec.advice.setdefault(key, [])
+                else:
+                    current, sub = OTHER, None
+                continue
         if hk:
             current, rest = hk
             sub = None
             sec.headings.setdefault(current, Line(no, raw))
             if current == "medications" and sec.template is None:
-                hm = _HEAD_RE.match(raw) or _LOOSE_LINE_RE.match(raw)
-                sec.template = hm.group(1).strip()
+                plain = re.sub(r"^#{1,6}\s*", "", raw.strip()).replace("**", "").strip()
+                hm = _HEAD_RE.match(plain) or _LOOSE_LINE_RE.match(plain)
+                # a Markdown or same-line heading ('## Prescription', 'discharge medications Tab. X')
+                sec.template = hm.group(1).strip() if hm else plain[: len(plain) - len(rest)].strip() or plain
             sec.parts.setdefault(current, [])
             if rest:
                 sec.parts[current].append(Line(no, rest))

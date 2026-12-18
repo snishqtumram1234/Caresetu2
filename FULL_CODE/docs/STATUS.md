@@ -1,5 +1,24 @@
 # STATUS — read this first
 
+## v2.24 (2026-12-18): engine on 6,000 rewritten summaries
+
+The engine was run on the 6,000 generated format rewrites of the pack (`outputs/ml/lines.jsonl`); the 600
+rewrites of the 200 dev summaries were scored with the official `evaluate.py` against the original's answer key.
+
+| | before | after |
+|---|---|---|
+| crashes | 0 | 0 |
+| dev rewrites below 1 (of 600) | 11 (PRIMARY 0.9757 / 0.9875 / 0.9959) | **0** (1.0000 x 3) |
+| rewrites with a real fact change (of 6,000) | 466 | 310 |
+| medicine dropped / added | 103 / 170 | **0** / 37 |
+| medicine-level change with no alarm | 40 | **0** |
+| nothing shown to the reviewer | 44 (strength missing on a stopped drug) | 48 (same kind) |
+
+Every rule fires on 0 of the 2,000 pack summaries (measured), so the scored output did not change: pre_submit
+all 300 test lines identical, dev PRIMARY 1.0000, all 2,000 alarms 0, 856 tests pass. Still open: a stopped
+drug can lose its strength ('Stop Aspirin 75 mg' -> 'Stop Aspirin') in some rewrites; tapers written in some
+rewritten forms keep only the first step (14 rewrites, each with an alarm).
+
 ## v2.23 (2026-12-18): new frontend, one-page sheet, family link + QR, offline copy
 
 - **Frontend** rebuilt to the design PDF: stepper, id filter, paste counter, review progress meter, PIN show/hide,
