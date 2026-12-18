@@ -151,6 +151,8 @@ def test_staff_pages_need_a_sign_in(client):
     assert "Upload a discharge summary" in page and "dr.test · doctor" in page
     log = main.APPROVAL_LOG.read_text(encoding="utf-8")
     assert '"sign_in_refused"' in log and "wrong-password" not in log and PASSWORD not in log
+    review = client.post("/paste", data={"text": TEXT}).text  # signed in: the stepper names both steps
+    assert "Signed in" in review and "Review &amp; approve (PIN)" in review
 
 
 def test_fresh_copy_opens_with_no_sign_in_on_this_computer(client, monkeypatch):
@@ -159,6 +161,8 @@ def test_fresh_copy_opens_with_no_sign_in_on_this_computer(client, monkeypatch):
     r = client.get("/", follow_redirects=False)
     assert r.status_code == 200 and "Upload a discharge summary" in r.text
     assert client.get("/login", follow_redirects=False).headers["location"] == "/"
+    review = client.post("/paste", data={"text": TEXT}).text
+    assert "Signed in" not in review and "(PIN)" not in review and "Review &amp; approve" in review
     accounts.add("dr.test", PASSWORD, "doctor", "4821")  # once an account exists, sign-in is back
     assert client.get("/", follow_redirects=False).headers["location"].startswith("/login")
 

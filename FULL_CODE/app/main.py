@@ -178,6 +178,7 @@ async def _guard(request: Request, call_next):
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["UI"] = views.UI  # the locked notice shows both languages
 templates.env.globals["telugu_on"] = views.telugu_on  # the Telugu draft's links show only when switched on
+templates.env.globals["demo_mode"] = demo_mode  # the stepper names no sign-in or PIN in demo mode
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
 # a pasted or edited summary: the pack's longest is 5,341 characters; anything far longer is refused

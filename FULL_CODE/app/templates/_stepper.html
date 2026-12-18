@@ -1,12 +1,13 @@
-{# Progress stepper: 1 sign in, 2 upload, 3 review and approve with the PIN, 4 sheet in the patient's language. #}
+{# Progress stepper: 1 sign in, 2 upload, 3 review and approve with the PIN, 4 sheet in the patient's language.
+   In demo mode (no accounts, no sign-in, no PIN) the sign-in step is left out and the PIN is not named. #}
 <nav class="stepper no-print" aria-label="Progress">
-  <span class="step done">✓ Signed in</span>
+  {% if not demo_mode() %}<span class="step done">✓ Signed in</span>{% endif %}
   <a class="step done" href="/">✓ Upload</a>
   {% if approved %}
     <a class="step done" href="/review/{{ sid }}">✓ Review &amp; approve</a>
     <a class="step {{ 'now' if step == 4 else 'done' }}" href="/sheet/{{ sid }}" {% if step == 4 %}aria-current="step"{% endif %}><span class="n">4</span> Fridge sheet · Week · Voice</a>
   {% else %}
-    <a class="step now" href="/review/{{ sid }}" aria-current="step"><span class="n">3</span> Review &amp; approve (PIN)</a>
+    <a class="step now" href="/review/{{ sid }}" aria-current="step"><span class="n">3</span> Review &amp; approve{{ '' if demo_mode() else ' (PIN)' }}</a>
     <span class="step locked" title="Unlocks after approval"><span class="n">4</span> Fridge sheet · Week · Voice 🔒</span>
   {% endif %}
 </nav>
