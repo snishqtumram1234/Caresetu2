@@ -43,6 +43,7 @@
       <span class="stamp">✔ Approved</span>
       <a class="btn" href="/sheet/{{ sid }}?lang=hi">Fridge sheet (Hindi)</a>
       <a class="btn" href="/sheet/{{ sid }}?lang=en">Fridge sheet (English)</a>
+      {% if telugu_on() %}<a class="btn sec" href="/sheet/{{ sid }}?lang=te">Fridge sheet (Telugu, draft)</a>{% endif %}
       <a class="btn sec" href="/week/{{ sid }}?lang=hi">Week timetable</a>
     </div>
     {% endif %}

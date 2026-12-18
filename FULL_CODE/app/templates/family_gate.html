@@ -14,7 +14,7 @@
     <input class="inp codeinp" name="code" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required aria-label="{{ ui.code_title }}" autofocus>
     <button type="submit" class="lg">{{ ui.open }}</button>
   </form>
-  <p class="small muted"><a href="/f/{{ token }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a></p>
+  <p class="small muted">{% for lg, word in (('hi', 'हिंदी'), ('en', 'English'), ('te', 'తెలుగు')) if lg != lang and (lg != 'te' or telugu_on()) %}<a href="/f/{{ token }}?lang={{ lg }}" lang="{{ lg }}">{{ word }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 </section>
 {% elif state == 'gone' %}
 <section class="lockcard" lang="hi"><h2>{{ UI.hi.link_gone }}</h2><p class="en" lang="en">{{ UI.en.link_gone }}</p></section>

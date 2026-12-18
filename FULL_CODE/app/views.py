@@ -3,13 +3,21 @@ build the submission (no new wording is invented in the app)."""
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 
 from caresetu import care_plan as cp
-from caresetu import extras, plain_en, sheet_notes, writer_en, writer_hi
+from caresetu import extras, plain_en, sheet_notes, writer_en, writer_hi, writer_te
 from caresetu import phrases_hi as P
+from caresetu import phrases_te as PT
 from caresetu.models import Medicine, Result
+
+
+def telugu_on() -> bool:
+    """Telugu is a draft (no Telugu reader has checked it yet): shown only when CARESETU_TELUGU=1."""
+    return os.environ.get("CARESETU_TELUGU", "").strip() == "1"
+
 
 # one colour per medicine (packet matching); 10 well separated colours, print safe
 COLOURS = [
@@ -43,14 +51,26 @@ SLOT_ICON = {
     "शाम": "evening",
     "Night": "night",
     "रात": "night",
+    PT.SLOTS["Morning"]: "morning",
+    PT.SLOTS["Afternoon"]: "noon",
+    PT.SLOTS["Evening"]: "evening",
+    PT.SLOTS["Night"]: "night",
 }
 
 SLOT_LABELS = {
     "en": {3: ["Morning", "Afternoon", "Night"], 4: ["Morning", "Afternoon", "Evening", "Night"]},
     "hi": {3: ["सुबह", "दोपहर", "रात"], 4: ["सुबह", "दोपहर", "शाम", "रात"]},
+    "te": {
+        3: [PT.SLOTS["Morning"], PT.SLOTS["Afternoon"], PT.SLOTS["Night"]],
+        4: [PT.SLOTS[k] for k in ("Morning", "Afternoon", "Evening", "Night")],
+    },
 }
 PER_DAY = {"OD": 1, "HS": 1, "BD": 2, "TDS": 3, "QID": 4}
-FIXED_SLOTS = {"en": ["Morning", "Afternoon", "Evening", "Night"], "hi": ["सुबह", "दोपहर", "शाम", "रात"]}
+FIXED_SLOTS = {
+    "en": ["Morning", "Afternoon", "Evening", "Night"],
+    "hi": ["सुबह", "दोपहर", "शाम", "रात"],
+    "te": [PT.SLOTS[k] for k in ("Morning", "Afternoon", "Evening", "Night")],
+}
 
 UI = {
     "en": {
@@ -144,6 +164,7 @@ UI = {
         "audio_title": "सुनें (आवाज़)",
     },
 }
+UI["te"] = PT.UI  # draft, shown only when telugu_on()
 
 
 @dataclass
@@ -229,6 +250,9 @@ def _slots(m: Medicine) -> list[str] | None:
 def med_rows(res: Result, lang: str) -> list[MedRow]:
     rows = []
     for i, m in enumerate(res.plan.medicines):
+        if lang == "te":
+            rows.append(_med_row_te(i, m))
+            continue
         if lang == "hi":
             dose = writer_hi.dose_hi(m) or ""
             if m.is_sos:
@@ -284,6 +308,48 @@ def med_rows(res: Result, lang: str) -> list[MedRow]:
     return rows
 
 
+def _med_row_te(i: int, m: Medicine) -> MedRow:
+    """One Telugu medicine row: the same fields as the Hindi row, from writer_te (no other wording)."""
+    if m.is_sos:
+        ind = PT.SOS_FOR.get((m.sos_indication_as_written or "").lower().strip())
+        when = writer_te._only(ind) if ind else PT.FREQ["SOS"]
+    else:
+        when = PT.FREQ.get(m.frequency_code or "", "")
+    notes = []
+    if m.route == "SL":
+        notes.append(PT.SL_VERB)
+    strength = writer_te.strength_te(sheet_notes.strength_label(m))
+    if strength:
+        notes.append(strength)
+    steps = writer_te.taper_steps_te(m)
+    if steps:
+        notes.append(steps)
+    notes += [writer_te.extra_te(e, []) for e in m.extra_as_written]
+    if m.max_per_day:
+        limit = writer_te.max_te(m.max_per_day)
+        when = f"{when}. {limit}" if when else limit
+    return MedRow(
+        colour=COLOURS[i % len(COLOURS)],
+        name=cp.display_name(m),
+        dose=writer_te.dose_te(m) or "",
+        slots=_slots(m),
+        when=when,
+        food=writer_te.timing_te(m) or "",
+        how_long=writer_te.duration_te(m) or "",
+        is_sos=m.is_sos,
+        per_day=PER_DAY.get(m.frequency_code or "", 1),
+        notes=notes,
+        weekly=m.frequency_code == "WEEKLY",
+        source_line=m.source_line,
+        flags=[f.message for f in m.flags],
+        day_marks=week_marks(m),
+        unclear=m.taper_unclear,
+        num=i + 1,
+        time_missing=time_missing(m),
+        stated_slot=stated_slot(m),
+    )
+
+
 # once a day, at a time the summary itself states -> the column of the tick (the words stay beside it)
 _STATED_TIME = {
     "before_breakfast": "morning",
@@ -337,7 +403,7 @@ def readable_date(iso: str | None, lang: str) -> str:
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")
     if not m or not 1 <= int(m.group(2)) <= 12:
         return iso or ""
-    months = P.MONTHS if lang == "hi" else writer_en.MONTHS
+    months = {"hi": P.MONTHS, "te": PT.MONTHS}.get(lang, writer_en.MONTHS)
     return f"{int(m.group(3))} {months[int(m.group(2)) - 1]} {m.group(1)}"
 
 
@@ -351,7 +417,7 @@ def readable_visit(line: str, lang: str) -> str:
     if not m:
         return line
     y, mo, d, weekday, d2, month, y2 = m.groups()
-    months = P.MONTHS if lang == "hi" else writer_en.MONTHS
+    months = {"hi": P.MONTHS, "te": PT.MONTHS}.get(lang, writer_en.MONTHS)
     if month not in months or (int(y), int(mo), int(d)) != (int(y2), months.index(month) + 1, int(d2)):
         return line
     return f"{int(d2)} {month} {y2} ({weekday})" + line[m.end() :]
@@ -370,7 +436,9 @@ def sheet_model(res: Result, lang: str) -> dict:
 def _sheet_model(res: Result, lang: str) -> dict:
     plan = res.plan
     missing: list = []
-    if lang == "hi":
+    if lang == "te":
+        warnings, stops, visits, cont, advice = _sheet_parts_te(plan, missing)
+    elif lang == "hi":
         warnings = [writer_hi.advice_hi(x, missing) for x in plan.warning_signs]
         take = {m.generic for m in plan.medicines}
         stops = [" ".join(x.strip().lstrip("- ") for x in writer_hi.stop_hi(s, take)) for s in plan.stops]
@@ -424,17 +492,49 @@ def _sheet_model(res: Result, lang: str) -> dict:
         "continue_previous": cont,
         "advice": [(t, items) for t, items in advice if items],
         "pending": [
-            sheet_notes.pending_hi(x) if lang == "hi" else sheet_notes.pending_en(x)
+            writer_te.pending_te(x)
+            if lang == "te"
+            else sheet_notes.pending_hi(x)
+            if lang == "hi"
+            else sheet_notes.pending_en(x)
             for x in plan.pending_results
         ],
         "short_words": short_words(res, lang),
         "has_back": bool(any(items for _, items in advice) or short_words(res, lang)),
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
+        "draft": lang == "te",  # Telugu: not yet checked by a Telugu reader
+        "missing": missing,
     }
+
+
+def _sheet_parts_te(plan, missing: list):
+    """Telugu (warnings, stops, visits, continue line, advice boxes) from writer_te."""
+    take = {m.generic for m in plan.medicines}
+    warnings = [writer_te.advice_te(x, missing) for x in plan.warning_signs]
+    stops = [
+        " ".join(x.strip().lstrip("- ") for x in writer_te.stop_te(s, take, missing)) for s in plan.stops
+    ]
+    stops += [writer_te.do_not_te(s).lstrip("- ") for s in plan.do_not_take]
+    visits = [writer_te.follow_up_te(f, missing).lstrip("- ") for f in plan.follow_ups]
+    visits += [writer_te.advice_te(x, missing) for x in plan.follow_up_notes]
+    cont = writer_te.continue_te(plan.continue_previous) if plan.continue_previous else None
+    advice = [
+        (title, [writer_te.advice_te(x, missing) for x in items])
+        for title, items in (
+            (PT.DIET, plan.diet),
+            (PT.ACTIVITY, plan.activity),
+            (PT.WOUND, plan.wound_care),
+            (PT.OTHER, plan.other_advice),
+        )
+    ]
+    return warnings, stops, visits, cont, advice
 
 
 def short_words(res: Result, lang: str) -> list[str]:
     """'mg: milligram (amount of medicine)' lines for the units and medicine forms the plan uses."""
+    if lang == "te":
+        text = writer_te.write_te(res.plan).split(PT.SHORT_WORDS_TITLE)[0]
+        return [f"{a}: {PT.SHORT_WORDS[a]}" for a, _ in plain_en.short_words(text) if a in PT.SHORT_WORDS]
     if lang == "hi":
         text = res.line["translation"]["text"].split(P.SHORT_WORDS_TITLE)[0]
         return [f"{a}: {P.SHORT_WORDS[a]}" for a, _ in plain_en.short_words(text) if a in P.SHORT_WORDS]

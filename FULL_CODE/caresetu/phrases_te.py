@@ -792,3 +792,46 @@ def int_words(n: int) -> str:
     if th == 1:
         return "వెయ్యి" if not rest else f"వెయ్యి {int_words(rest)}"
     return f"{int_words(th)} వేలు" if not rest else f"{int_words(th)} వేల {int_words(rest)}"
+
+
+# ----------------------------------------------------------------------------------------------- writer words
+# words the Hindi writer keeps inline (writer_hi / sheet_notes), here for Telugu
+FIRST = "ముందుగా"
+FOR_DAYS = "{n} రోజుల పాటు"
+FOR_DAY_ONE = "1 రోజు పాటు"
+HALF_TABLET = "½ మాత్ర"
+HALF_OF = "{strength} ఉన్న మాత్రలో ½"
+ONE_OF = {"tablet": "1 మాత్ర", "capsule": "1 క్యాప్సూల్", "sachet": "1 సాచెట్ (పొట్లం)"}
+CLOCK = {"am": "ఉదయం", "night": "రాత్రి", "noon": "మధ్యాహ్నం", "evening": "సాయంత్రం", "at": "{part} {time} గంటలకు"}
+ONLY = "మాత్రమే"
+AND = " మరియు "
+NEW = "కొత్త"
+FILMS = "ఫిల్ములు"
+HOSPITAL = "ఆసుపత్రి"
+EMERGENCY_PHONE = "అత్యవసర ఫోన్: {phones}."
+TAPER_HOW = "మోతాదును ఇలా తగ్గించండి: {steps}."
+TAPER_THEN_STOP = " → ఆ తర్వాత ఆపేయండి"
+STRENGTH_WORDS = {"iron": "ఐరన్", "folic acid": "ఫోలిక్ యాసిడ్"}
+PENDING = "మీరు ఆసుపత్రి నుండి వెళ్ళేటప్పుడు ఈ పరీక్ష ఫలితం ఇంకా రాలేదు: {test}."
+MAX_UNIT_WORDS = {"tablet": "మాత్రలు", "tablets": "మాత్రలు", "tab": "మాత్రలు", "tabs": "మాత్రలు"}
+
+# extra instructions in brackets after a medicine: keyed by extras.EXTRA_RULES' English ({a}, {b} = numbers)
+EXTRAS = {
+    "Use it with the spacer.": "దీన్ని స్పేసర్‌తో కలిపి వాడండి.",
+    "Use it with the Rotahaler device.": "దీన్ని రోటాహేలర్ పరికరంతో వాడండి.",
+    "Gargle after each use.": "ప్రతిసారీ వాడిన తర్వాత పుక్కిలించండి.",
+    "Rinse your mouth with water after each use.": "ప్రతిసారీ వాడిన తర్వాత నీటితో నోరు పుక్కిలించండి.",
+    "If the chest pain does not go, you may put 1 more tablet under the tongue every {a} minutes, up to {b} tablets in all.": "ఛాతీ నొప్పి తగ్గకపోతే, ప్రతి {a} నిమిషాలకు మరో 1 మాత్ర నాలుక కింద పెట్టుకోవచ్చు, మొత్తం {b} మాత్రల వరకు.",
+    "This is part of the first {a} weeks of TB treatment (intensive phase).": "ఇది TB చికిత్స మొదటి {a} వారాల (ప్రారంభ దశ) భాగం.",
+    "After that, the doctor will check you before the next phase of treatment (continuation phase).": "ఆ తర్వాత, చికిత్స తదుపరి దశకు ముందు డాక్టర్ మిమ్మల్ని పరీక్షిస్తారు.",
+    "The dose is set by your body weight.": "మోతాదును మీ శరీర బరువును బట్టి నిర్ణయించారు.",
+    "Inject under the skin of the belly.": "కడుపు చర్మం కింద ఇంజెక్షన్ చేయండి.",
+    "Take it on the same day every week.": "దీన్ని ప్రతి వారం ఒకే రోజున వేసుకోండి.",
+    "Take it with a glass of milk.": "దీన్ని ఒక గ్లాసు పాలతో వేసుకోండి.",
+    "Take it with milk.": "దీన్ని పాలతో వేసుకోండి.",
+    "Do not drink alcohol while you take this medicine.": "ఈ మందు వాడుతున్నంత కాలం మద్యం తాగవద్దు.",
+    "Avoid alcohol.": "మద్యం తాగవద్దు.",
+    "The doctor will set your dose from your INR blood test (how thin the blood is).": "మీ INR రక్త పరీక్ష (రక్తం ఎంత పలుచగా ఉంది) ఆధారంగా డాక్టర్ మీ మోతాదును నిర్ణయిస్తారు.",
+    "Keep a gap of {a} hours between this medicine and calcium or iron tablets.": "ఈ మందుకు మరియు కాల్షియం లేదా ఐరన్ మాత్రలకు మధ్య {a} గంటల తేడా ఉంచండి.",
+    "Put the drops in both eyes.": "రెండు కళ్ళలోనూ చుక్కలు వేయండి.",
+}

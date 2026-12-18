@@ -36,7 +36,7 @@ from fastapi.templating import Jinja2Templates
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # FULL_CODE on the path when started from anywhere
 
-from caresetu import config, mt_hi, speech_en, speech_hi, writer_hi  # noqa: E402
+from caresetu import config, mt_hi, speech_en, speech_hi, speech_te, writer_hi  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
@@ -156,6 +156,7 @@ async def _guard(request: Request, call_next):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["UI"] = views.UI  # the locked notice shows both languages
+templates.env.globals["telugu_on"] = views.telugu_on  # the Telugu draft's links show only when switched on
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
 # a pasted or edited summary: the pack's longest is 5,341 characters; anything far longer is refused
@@ -523,12 +524,25 @@ def edit(sid: str, text: str = Form(...), pin: str = Form("")):
 
 
 LANGS = ("hi", "en")
+LANG_NAMES = {"hi": "Hindi", "en": "English", "te": "Telugu"}
+SPEECH = {"hi": speech_hi, "en": speech_en, "te": speech_te}
+
+
+def _lang(value) -> str:
+    """'en', 'te' (only while the Telugu draft is switched on) or 'hi'."""
+    if value == "en":
+        return "en"
+    return "te" if value == "te" and views.telugu_on() else "hi"
+
+
+def _langs() -> tuple[str, ...]:
+    """The languages a family link speaks: Hindi and English, and Telugu while its draft is switched on."""
+    return LANGS + (("te",) if views.telugu_on() else ())
 
 
 def _speech(res, lang: str) -> tuple[str, list[str]]:
     """The checked speech text of the approved sheet in this language -> (text, problems)."""
-    builder = speech_hi if lang == "hi" else speech_en
-    return builder.build(views.sheet_model(res, lang))
+    return SPEECH[lang].build(views.sheet_model(res, lang))
 
 
 def _audio_file(res, lang: str = "hi", cloud_only: bool = False):
@@ -552,14 +566,15 @@ def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
     changed. Never the offline voice (the family link plays ElevenLabs only). Each file is made once: a plan
     already voiced costs nothing. -> (kind, message) for the family-link card."""
     todo = []
-    for lang in LANGS:
+    for lang in _langs():
         text, problems = _speech(res, lang)
         if problems:
             return "err", "✖ Voice not made: the spoken words did not match the sheet. Nothing was sent."
         if _audio_file(res, lang, cloud_only=True) is None:
             todo.append((lang, text))
+    names = " and ".join(LANG_NAMES[lg] for lg in _langs())
     if not todo:
-        return "ok", "✔ The voice (Hindi and English, ElevenLabs) is ready on the family link."
+        return "ok", f"✔ The voice ({names}, ElevenLabs) is ready on the family link."
     if not audio.cloud_ready():
         return "warn", "⚠ Voice not made: no ElevenLabs key is set (ELEVENLABS_API_KEY)."
     if not consent:
@@ -578,7 +593,7 @@ def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
                     "time": _now(),
                 }
             )
-            return "err", f"✖ Voice not made ({'Hindi' if lang == 'hi' else 'English'}): {e}"
+            return "err", f"✖ Voice not made ({LANG_NAMES[lang]}): {e}"
         _log(
             {
                 "action": "audio_made",
@@ -592,13 +607,13 @@ def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
                 "time": _now(),
             }
         )
-    return "ok", "✔ Voice made in Hindi and English (ElevenLabs). The family hears it on the link."
+    return "ok", f"✔ Voice made in {names} (ElevenLabs). The family hears it on the link."
 
 
 @app.get("/audio/{sid}")
 def get_audio(sid: str, download: int = 0, lang: str = "hi"):
     """The audio file, only for an approved plan and only if it was made from today's exact text."""
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     if not is_approved(sid):
         raise HTTPException(status_code=403, detail="The plan is not approved.")
     found = _audio_file(_result(sid), lang)
@@ -606,7 +621,7 @@ def get_audio(sid: str, download: int = 0, lang: str = "hi"):
         raise HTTPException(status_code=404, detail="No audio has been made for this plan yet.")
     path, engine = found
     ext = path.suffix
-    name = "hindi" if lang == "hi" else "english"
+    name = LANG_NAMES[lang].lower()
     return FileResponse(
         path,
         media_type="audio/mpeg" if ext == ".mp3" else "audio/wav",
@@ -619,8 +634,8 @@ def _speech_text(res, lang: str) -> str:
     """What the Listen button reads: for Hindi the checked speech text of the approved plan (numbers as words,
     no name, no ids; empty when the check fails, and then there is no Listen button), for English the plain
     English plan."""
-    if lang == "hi":
-        text, problems = speech_hi.build(views.sheet_model(res, "hi"))
+    if lang in ("hi", "te"):
+        text, problems = SPEECH[lang].build(views.sheet_model(res, lang))
         return "" if problems else text
     return res.line["plain_text_en"]
 
@@ -665,13 +680,15 @@ def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict
         "code_on": False,
         "family_pin": familypin.pin(res.plan),
         "cloud": audio.cloud_ready(),
-        "voice": [{"lang": lg, "made": _audio_file(res, lg, cloud_only=True) is not None} for lg in LANGS],
+        "voice": [{"lang": lg, "made": _audio_file(res, lg, cloud_only=True) is not None} for lg in _langs()],
     }
     st["voice_ready"] = all(v["made"] for v in st["voice"])
     found = share.for_summary(sid, _sha(_text(sid)))
     if found:
         token, rec = found
-        url = f"{base}/f/{token}" + ("?lang=en" if lang == "en" else "")  # the QR opens the sheet's language
+        url = f"{base}/f/{token}" + (
+            "" if lang == "hi" else f"?lang={lang}"
+        )  # the QR opens the sheet's language
         st.update(token=token, url=url, qr=share.qr_svg(url), code_on=bool(rec.get("code")))
     if msg in SHARE_MESSAGES:
         st["message_kind"], st["message"] = SHARE_MESSAGES[msg]
@@ -689,7 +706,7 @@ def sheet(
 ):
     """The fridge sheet: one A4 page with warnings, medicines (morning / afternoon / night columns), stops,
     pending tests, visits and the home advice. Locked until the plan is approved."""
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     res, ctx = _sheet_ctx(sid, lang, "staff")
     approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
@@ -703,7 +720,7 @@ async def share_link(request: Request, sid: str):
     it sets the family PIN to the discharge day and month (DDMM) and makes the voice (Hindi + English,
     ElevenLabs) when the consent box is ticked. The family PIN is never logged."""
     form = await request.form()
-    lang = "en" if form.get("lang") == "en" else "hi"
+    lang = _lang(form.get("lang"))
     back = f"/sheet/{sid}?lang={lang}&share="
     if not is_approved(sid):
         return RedirectResponse(back + "not-approved", 303)
@@ -756,7 +773,7 @@ def _offline_html(request: Request, sid: str, lang: str, with_audio: bool = True
 
 
 def _offline_response(request: Request, sid: str, lang: str, with_audio: bool = True) -> HTMLResponse:
-    name = "care-sheet-hindi.html" if lang == "hi" else "care-sheet-english.html"
+    name = f"care-sheet-{LANG_NAMES[lang].lower()}.html"
     return HTMLResponse(
         _offline_html(request, sid, lang, with_audio),
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
@@ -766,7 +783,7 @@ def _offline_response(request: Request, sid: str, lang: str, with_audio: bool = 
 @app.get("/sheet/{sid}/offline")
 def sheet_offline(request: Request, sid: str, lang: str = "hi"):
     """The offline copy, for staff to send when there is no Wi-Fi. Approved plans only."""
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     if not is_approved(sid):
         raise HTTPException(status_code=403, detail="The plan is not approved.")
     return _offline_response(request, sid, lang)
@@ -805,7 +822,7 @@ def _family_open(request: Request, token: str) -> bool:
 @app.get("/f/{token}", response_class=HTMLResponse)
 def family(request: Request, token: str, lang: str = "hi"):
     """The family's view of the approved sheet (from the QR code). Link-preview robots get an empty page."""
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     if share.PREVIEW_BOTS.search(request.headers.get("user-agent", "")):
         return _family_page(request, token, lang, "bot")
     sid = _family_sid(token)
@@ -824,7 +841,7 @@ def family(request: Request, token: str, lang: str = "hi"):
 @app.post("/f/{token}/unlock")
 async def family_unlock(request: Request, token: str):
     form = await request.form()
-    lang = "en" if form.get("lang") == "en" else "hi"
+    lang = _lang(form.get("lang"))
     if _family_sid(token) is None:
         return _family_page(request, token, lang, "gone", status=404)
     why = share.check_code(token, str(form.get("code", "")).strip())
@@ -845,7 +862,7 @@ async def family_unlock(request: Request, token: str):
 @app.get("/f/{token}/audio")
 def family_audio(request: Request, token: str, lang: str = "hi"):
     """The ElevenLabs audio, after the family typed the family PIN (discharge day and month)."""
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     sid = _family_sid(token)
     if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
@@ -858,7 +875,7 @@ def family_audio(request: Request, token: str, lang: str = "hi"):
 
 @app.get("/f/{token}/offline")
 def family_offline(request: Request, token: str, lang: str = "hi"):
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     sid = _family_sid(token)
     if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
@@ -867,7 +884,7 @@ def family_offline(request: Request, token: str, lang: str = "hi"):
 
 @app.get("/week/{sid}", response_class=HTMLResponse)
 def week(request: Request, sid: str, lang: str = "hi"):
-    lang = "en" if lang == "en" else "hi"
+    lang = _lang(lang)
     res = _result(sid)
     ctx = views.week_model(res, lang)
     ctx.update({"sid": sid, "approved": is_approved(sid)})

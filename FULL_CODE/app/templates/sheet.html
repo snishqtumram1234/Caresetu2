@@ -24,7 +24,7 @@
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
   {% if speech_text %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
-  <span class="seg" role="group" aria-label="Language"><a href="/sheet/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>English</a><a href="/sheet/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi" {% if lang == 'hi' %}aria-current="true"{% endif %}>हिंदी</a></span>
+  <span class="seg" role="group" aria-label="Language"><a href="/sheet/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>English</a><a href="/sheet/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi" {% if lang == 'hi' %}aria-current="true"{% endif %}>हिंदी</a>{% if telugu_on() %}<a href="/sheet/{{ sid }}?lang=te" class="{{ 'on' if lang == 'te' else '' }}" lang="te" {% if lang == 'te' %}aria-current="true"{% endif %}>తెలుగు</a>{% endif %}</span>
   <a class="btn sec" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
   <span id="fitnote" class="small muted" lang="en"></span>
 </div>
@@ -34,16 +34,17 @@
   <button onclick="window.print()">{{ ui.print }}</button>
   {% if speech_text and mode != 'family' %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
   {% if mode == 'family' %}
-  <span class="seg" role="group" aria-label="Language"><a href="/f/{{ token }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/f/{{ token }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a></span>
+  <span class="seg" role="group" aria-label="Language"><a href="/f/{{ token }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/f/{{ token }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a>{% if telugu_on() %}<a href="/f/{{ token }}?lang=te" class="{{ 'on' if lang == 'te' else '' }}" lang="te">తెలుగు</a>{% endif %}</span>
   <a class="btn sec" href="/f/{{ token }}/offline?lang={{ lang }}">{{ ui.save_copy }}</a>
   {% endif %}
 </div>
 {% if audio_src %}<section class="card familyaudio no-print" id="listen" lang="{{ lang }}"><h2>🔊 {{ ui.audio_title }}</h2><audio controls preload="none" src="{{ audio_src }}"></audio></section>{% endif %}
 {% endif %}
-<p id="novoice" class="banner warn no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this device, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
+<p id="novoice" class="banner warn no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this device, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% elif lang == 'te' %}No Telugu voice is installed on this device, so the plan cannot be read aloud in Telugu here. The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
 
 <div class="sheetwrap{{ '' if mode == 'staff' else ' solo' }}">
 <div>
+{% if lang == 'te' %}<p class="banner warn" lang="en">Telugu draft: not yet checked by a Telugu reader (checking sheets 1 and 2). Do not give this Telugu sheet to a family until a Telugu reader has signed both sheets.{% if missing %} {{ missing|length }} line(s) stay in English.{% endif %}</p>{% endif %}
 <div class="paper"><article class="sheet" lang="{{ lang }}">
   <header class="sheethead">
     <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>
@@ -123,7 +124,7 @@
     <p class="muted small">Makes a link with a random, unguessable token (no name or id in it), prints its QR code on the sheet and makes the voice. It works only while this plan stays approved. The family opens it with the day and month of discharge (DDMM).</p>
   {% endif %}
   <div class="voicerows small">
-    {% for v in share.voice %}<div class="audiorow"><b>{{ 'हिंदी (Hindi)' if v.lang == 'hi' else 'English' }} voice:</b>
+    {% for v in share.voice %}<div class="audiorow"><b>{{ {'hi': 'हिंदी (Hindi)', 'te': 'తెలుగు (Telugu, draft)'}.get(v.lang, 'English') }} voice:</b>
       {% if v.made %}<audio controls preload="none" src="/audio/{{ sid }}?lang={{ v.lang }}"></audio>{% else %}<span class="muted">not made yet</span>{% endif %}</div>{% endfor %}
   </div>
   {% if not share.family_pin %}
@@ -228,7 +229,7 @@
   }
   function speakNow() {
     const text = {{ (speech_text or '')|tojson }};
-    const lang = "{{ 'hi-IN' if lang == 'hi' else 'en-IN' }}";
+    const lang = "{{ {'hi': 'hi-IN', 'te': 'te-IN'}.get(lang, 'en-IN') }}";
     const synth = window.speechSynthesis;
     synth.cancel();
     const voices = synth.getVoices();

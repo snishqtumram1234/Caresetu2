@@ -1,5 +1,26 @@
 # STATUS — read this first
 
+## Telugu draft, step 2 (2026-12-19): writer, speech and screens, switched off
+
+- Off unless the server is started with `CARESETU_TELUGU=1`. Off (the default, and on Render): no Telugu link,
+  `?lang=te` shows the Hindi sheet, the family-link button makes Hindi and English only. Nothing changes.
+- `caresetu/writer_te.py` builds the Telugu plan from the same `res.plan` as Hindi, at view time. The engine,
+  `pipeline.process`, the Hindi text and the submission do not import it. Drug names stay in Latin script,
+  every number stays a digit, and a sentence the bank does not know stays in English after the "ask your
+  doctor" line and is counted on the sheet (the demo summary has 5 such free-form lines). No machine translation.
+- `caresetu/speech_te.py`: numbers as Telugu words (ఐదు వందలు, నూట ఎనభై, వంద పాయింట్ నాలుగు, అర, ...).
+  Same checks as Hindi: the spoken numbers must equal the sheet's numbers, or no audio is made.
+- On (`CARESETU_TELUGU=1`): a తెలుగు button on the sheet, week and family pages; a "Telugu draft: not yet
+  checked" banner on every Telugu sheet; the family-link button also makes Telugu audio with ElevenLabs
+  `eleven_v3` (Telugu is not in `eleven_multilingual_v2`), the same George voice. Hindi and English keep v2.
+- All 2,000 pack summaries: 0 crashes, 0 Telugu speech checks refused (one fix: "30/70." at a sentence end
+  is now read as a fraction), 0 Telugu sheets with an English line, numbers equal to the Hindi plan's.
+- 19 new tests (`tests/test_telugu.py`: switch off changes nothing, Telugu pages and voice when on, v3 for
+  Telugu only, number words, a changed number refused). 947 tests pass. Checked in the browser on a
+  throwaway local server (sheet, medicine table, week page).
+- Still needed before switching it on for families: a Telugu reader signs sheets 1 and 2; ElevenLabs credits
+  (none spent); optionally the Noto Sans Telugu font (the system Telugu font is used now).
+
 ## Telugu draft (2026-12-18): phrase bank and checking sheet 2, not used yet
 
 - `caresetu/phrases_te.py`: a Telugu bank with every key of the Hindi bank (148 advice sentences, 54 medicine

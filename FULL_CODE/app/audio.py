@@ -31,6 +31,7 @@ PIPER_VOICE = "hi_IN-pratham-medium"
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
 DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb"  # George
 DEFAULT_MODEL = "eleven_multilingual_v2"
+DEFAULT_MODEL_TE = "eleven_v3"  # Telugu is not in eleven_multilingual_v2's languages; same voice (George)
 MAX_CHARS = 4500  # one request; longer text is sent in parts at sentence ends and joined
 
 
@@ -55,6 +56,7 @@ def settings() -> dict:
         "key": get("ELEVENLABS_API_KEY"),
         "voice": get("ELEVENLABS_VOICE_ID", DEFAULT_VOICE),
         "model": get("ELEVENLABS_MODEL", DEFAULT_MODEL),
+        "model_te": get("ELEVENLABS_MODEL_TE", DEFAULT_MODEL_TE),
     }
 
 
@@ -106,7 +108,8 @@ def _eleven(text: str, lang: str = "hi") -> bytes:
         raise AudioError("No ElevenLabs key is set (ELEVENLABS_API_KEY in the environment or .env).")
     audio = b""
     for part in _parts(text):
-        body = json.dumps({"text": part, "model_id": s["model"], "language_code": lang}).encode("utf-8")
+        model = s["model_te"] if lang == "te" else s["model"]
+        body = json.dumps({"text": part, "model_id": model, "language_code": lang}).encode("utf-8")
         req = urllib.request.Request(
             ELEVEN_URL.format(voice=s["voice"]),
             data=body,
@@ -155,7 +158,7 @@ def make(text: str, engine: str, lang: str = "hi", fallback: bool = True) -> tup
     fails and the offline voice is installed; the note then says why. English: cloud only (the offline voice
     speaks Hindi only). fallback=False: cloud only, never the offline voice (what a family link plays)."""
     if lang != "hi" and engine != "cloud":
-        raise AudioError("English audio is made with ElevenLabs only.")
+        raise AudioError(f"{'Telugu' if lang == 'te' else 'English'} audio is made with ElevenLabs only.")
     found = existing(text)
     if found and (fallback or found[1] == "cloud"):
         return found[0], found[1], None
