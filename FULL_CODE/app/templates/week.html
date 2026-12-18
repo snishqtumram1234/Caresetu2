@@ -1,39 +1,46 @@
 {% extends "base.html" %}
 {% block title %}{{ ui.week }}{% endblock %}
-{% block bodyclass %}sheetpage{% endblock %}
+{% block bodyclass %}sheetpage weekpage{% endblock %}
+{% block stepper %}{% if approved %}{% with step = 4 %}{% include "_stepper.html" %}{% endwith %}{% endif %}{% endblock %}
 {% block content %}
+{% macro boxes(n) %}{% for _ in range(n) %}<span class="tick" aria-hidden="true"></span>{% endfor %}{% endmacro %}
 {% if not approved %}{% include "locked.html" %}{% else %}
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
-  <a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}">{{ ui.title }}</a>
-  <a class="btn" href="/week/{{ sid }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a>
+  <a class="btn sec" href="/sheet/{{ sid }}?lang={{ lang }}">← {{ ui.title }}</a>
+  <span class="seg" role="group" aria-label="Language"><a href="/week/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/week/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a></span>
 </div>
-<article class="sheet" lang="{{ lang }}">
+<p class="weeknote no-print" lang="en">Tick boxes are for a pen on the printout. Ticks on screen are not saved, so none can be marked here: this keeps the printed page the only record.</p>
+<div class="paper"><article class="sheet" lang="{{ lang }}">
   <h1>{{ ui.week }} · {{ patient }}</h1>
+  <div class="tablewrap">
   <table class="week">
-    <thead><tr><th></th><th>{{ ui.medicine }}</th><th></th>{% for d in days %}<th>{{ ui.day }} {{ d }}</th>{% endfor %}</tr></thead>
+    <thead><tr><th scope="col">{{ ui.medicine }}</th>{% for d in days %}<th scope="col">{{ ui.day }} {{ d }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for r in daily %}
       {% if r.slots %}
         {% for i in range(r.slots|length) %}{% if r.slots[i] %}
-        <tr><td><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
-          <td>{{ r.name }}</td><td class="slotname">{{ slot_header[i] if i < slot_header|length else '' }} · {{ r.slots[i] }}</td>
-          {% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span><br>☐{% else %}☐{% endif %}</td>{% endfor %}</tr>
+        <tr><td><div class="medcell"><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span>
+            <div><div class="nm">{{ r.name }}</div><div class="sl">{{ slot_header[i] if i < slot_header|length else '' }} · {{ r.slots[i] }}</div></div></div></td>
+          {% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span>{{ boxes(1) }}{% else %}{{ boxes(1) }}{% endif %}</td>{% endfor %}</tr>
         {% endif %}{% endfor %}
       {% else %}
-        <tr><td><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
-          <td>{{ r.name }} {{ r.dose }}</td><td class="slotname">{{ r.when }}</td>
-          {% if r.weekly %}<td colspan="{{ days|length }}" class="box">{{ ui.this_week }}: ☐</td>
+        <tr><td><div class="medcell"><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span>
+            <div><div class="nm">{{ r.name }} {{ r.dose }}</div><div class="sl">{{ r.when }}</div></div></div></td>
+          {% if r.weekly %}<td colspan="{{ days|length }}" class="box weekly">{{ ui.this_week }}: {{ boxes(1) }}</td>
           {% elif r.unclear %}<td colspan="{{ days|length }}" class="unclear">{{ ui.week_unclear }}</td>
-          {% else %}{% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span><br>{{ '☐' * r.per_day }}{% else %}{{ '☐' * r.per_day }}{% endif %}</td>{% endfor %}{% endif %}</tr>
+          {% else %}{% for d in days %}{% set mk = r.day_marks[loop.index0] %}<td class="box">{% if mk == 'done' %}<span class="done">—</span>{% elif mk == 'unclear' %}<span class="taperday">?</span>{% elif mk %}<span class="taperday">{{ mk }}</span>{{ boxes(r.per_day) }}{% else %}{{ boxes(r.per_day) }}{% endif %}</td>{% endfor %}{% endif %}</tr>
       {% endif %}
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="note">{{ ui.week_done }}</p>
-  {% if sos %}<h2>{{ ui.sos }}</h2>
-    <ul>{% for r in sos %}<li><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span> {{ r.name }} {{ r.dose }} — {{ r.when }}</li>{% endfor %}</ul>
+  {% if sos %}<section class="sosbox"><h2>{{ ui.sos }}</h2>
+    <ul>{% for r in sos %}<li><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span> <b>{{ r.name }}</b> {{ r.dose }} — {{ r.when }}</li>{% endfor %}</ul></section>
   {% endif %}
-</article>
+  <div class="fill"></div>
+  <footer class="sheetfoot"><span>{{ hospital }} · CareSetu 2.0 · {{ sid }}</span></footer>
+</article></div>
 {% endif %}
 {% endblock %}

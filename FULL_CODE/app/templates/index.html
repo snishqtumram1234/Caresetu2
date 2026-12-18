@@ -1,40 +1,42 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Open a discharge summary</h1>
-<p class="muted">{{ n_total }} summaries loaded from the official pack. The engine is deterministic rules, plus a small
-trained line model that only finds the sections of unfamiliar layouts (such plans are always flagged): every
-medicine, dose and date comes from the summary. A clinician reviews and approves, under their name, before
-anything is printed.</p>
-<p><a class="btn" href="/samples?n=10">▶ See 10 random summaries → care plans (slider)</a></p>
+<p class="lede"><b>{{ "{:,}".format(n_total) }} summaries loaded</b> from the official pack. The engine is deterministic rules plus a
+small line model that only finds sections in unfamiliar layouts; such plans are always flagged. Every medicine, dose and
+date comes from the summary. A clinician approves under their own name before anything is printed.</p>
+<p><a class="btn sec" href="/samples?n=10">▶ See 10 random summaries → care plans</a></p>
 <div class="cols">
   <form class="card" method="post" action="/open">
     <h2>By summary id</h2>
-    <label for="sid">Summary id</label>
-    <input id="sid" name="summary_id" list="ids" placeholder="H2S-..." required>
+    <label class="lbl" for="sid">Summary id <span class="req">(required)</span></label>
+    <input id="sid" class="inp" name="summary_id" list="ids" placeholder="H2S-..." autocomplete="off" required>
     <datalist id="ids">
       {% for split, ids in splits.items() %}{% for i in ids %}<option value="{{ i }}">{{ split }}</option>{% endfor %}{% endfor %}
     </datalist>
-    <button type="submit">Open review</button>
+    <p class="hint">Type to filter. Press Enter, or the button, to open.</p>
+    <div class="idchips" id="idsuggest" aria-live="polite"></div>
+    <div class="actions"><button type="submit">Open review</button></div>
+    <div class="splitlist">
     {% for split, ids in splits.items() %}
-      <details><summary>{{ split }} ({{ ids|length }} shown)</summary>
-        <ul class="idlist">{% for i in ids[:30] %}<li><a href="/review/{{ i }}">{{ i }}</a></li>{% endfor %}</ul>
+      <details {% if loop.first %}open{% endif %}><summary>{{ split }} ({{ ids[:30]|length }} shown)</summary>
+        <div class="idchips">{% for i in ids[:30] %}<a class="idchip" href="/review/{{ i }}">{{ i }}</a>{% endfor %}</div>
       </details>
     {% endfor %}
+    </div>
   </form>
-  <form class="card" method="post" action="/paste" id="pasteform">
+  <form class="card" method="post" action="/paste" id="pasteform" data-busy="working">
     <h2>Paste a summary</h2>
-    <p class="muted">Offline translator: {% if mt.state == 'ready' %}ready ({{ mt.saved }} lines saved from earlier runs){% elif mt.state == 'not installed' %}not installed (Hindi for new sentences is left to the reviewer){% else %}loading…{% endif %}</p>
-    <label for="text">Plain-text discharge summary</label>
-    <textarea id="text" name="text" rows="16" required></textarea>
-    <button type="submit">Build care plan</button>
-    <p id="working" class="muted" hidden>Building the care plan. New advice sentences go through the offline translator
-    and its checks: this can take up to 30 seconds. Sentences translated before are instant.</p>
+    {% if mt.state == 'ready' %}<span class="chip"><span class="led"></span>Offline translator: ready ({{ mt.saved }} lines saved from earlier runs)</span>
+    {% elif mt.state == 'not installed' %}<span class="chip warn"><span class="led"></span>Offline translator: not installed (Hindi for new sentences is left to the reviewer)</span>
+    {% else %}<span class="chip wait"><span class="led"></span>Offline translator: loading…</span>{% endif %}
+    <label class="lbl" for="text">Plain-text discharge summary <span class="req">(required)</span></label>
+    <textarea id="text" name="text" rows="14" required placeholder="Paste the discharge summary here"
+      data-limit="50000" data-counter="charcount" data-error="pasteerror"></textarea>
+    <div class="counter" id="charcount"><b>0 characters</b><span>Limit 50,000</span></div>
+    <p class="banner err" id="pasteerror" role="alert" hidden></p>
+    <div class="actions"><button type="submit">Build care plan</button></div>
+    <p id="working" class="banner info" role="status" hidden>Building the care plan. New advice sentences go through the
+    offline translator and its checks: this can take up to 30 seconds. Sentences translated before are instant.</p>
   </form>
-  <script>
-    document.getElementById("pasteform").addEventListener("submit", function () {
-      document.getElementById("working").hidden = false;
-      this.querySelector("button").disabled = true;
-    });
-  </script>
 </div>
 {% endblock %}

@@ -119,21 +119,33 @@ REVIEW SOS IF:
 )
 
 
-def test_front_page_has_the_safety_parts_and_the_back_has_the_advice(client):
+def test_the_sheet_is_one_page_with_the_safety_parts_and_the_advice(client):
+    """2026-12-18, user: the fridge sheet is one page. Everything is on it: nothing moved to a back page."""
     sid = paste(client, ADVICE_TEXT)
     approve(client, sid)
-    s = client.get(f"/sheet/{sid}?lang=en").text
-    front, back = s.split('<div class="back">')
-    for part in ("Metformin", "Sugar below 70", "10 April 2026"):  # the visit date, as people write it
-        assert part in front
-    assert "Walk 30 minutes" in back and "Walk 30 minutes" not in front
+    for lang in ("en", "hi"):
+        s = client.get(f"/sheet/{sid}?lang={lang}").text
+        assert s.count('<article class="sheet') == 1 and '<div class="back">' not in s
+        page = s.split('<article class="sheet')[1].split("</article>")[0]
+        assert "Metformin" in page and 'class="homeadvice"' in page
+        if lang == "en":
+            for part in (
+                "Sugar below 70",
+                "10 April 2026",
+                "Walk 30 minutes",
+            ):  # visit date as people write it
+                assert part in page
 
 
-def test_front_only_print_leaves_out_the_back(client):
+def test_the_sheet_has_morning_afternoon_and_night_columns(client):
     sid = paste(client, ADVICE_TEXT)
     approve(client, sid)
-    s = client.get(f"/sheet/{sid}?lang=en&part=front").text
-    assert '<div class="back">' not in s and "Metformin" in s
+    en = client.get(f"/sheet/{sid}?lang=en").text
+    hi = client.get(f"/sheet/{sid}?lang=hi").text
+    for word in ("Morning", "Afternoon", "Night"):
+        assert f"<div>{word}</div>" in en
+    for word in ("सुबह", "दोपहर", "रात"):
+        assert f"<div>{word}</div>" in hi
 
 
 def test_readability_score_is_shown_on_the_review_page_and_the_sheet(client):

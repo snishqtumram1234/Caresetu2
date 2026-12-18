@@ -1,103 +1,132 @@
 {% extends "base.html" %}
 {% block title %}Review {{ sid }}{% endblock %}
+{% block stepper %}{% with step = 2, approved = is_approved %}{% include "_stepper.html" %}{% endwith %}{% endblock %}
 {% block content %}
-<h1>Clinician review · {{ sid }}</h1>
-{% if not pin_needed %}<p class="card pendingbox">Demo mode: no reviewer list is set up, so reviewer names are not checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --name "Dr. ..."</code>; names and PINs are then required.</p>{% endif %}
-{% if error.startswith('reviewer-') %}<p class="warnbox">Not saved. {% if error == 'reviewer-unknown' %}This name is not on the reviewer list.{% elif error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: this name is locked for 5 minutes.{% endif %}</p>{% endif %}
-{% if edited_from %}<p class="card pendingbox">Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
-{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}">Readability score: <strong>{{ "%.1f"|format(reading.score) }}</strong> (Flesch-Kincaid grade) · readable by about <strong>Class {{ reading['class'] }}</strong> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}
-<p class="muted">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
+{% macro who(label="Reviewer's name (required)") -%}
+<div class="fields">
+  <div><label class="lbl">{{ label }}<input type="text" class="inp" name="reviewer" {% if caller is defined %}{{ caller() }}{% endif %} required autocomplete="off"></label></div>
+  {% if pin_needed %}<div><label class="lbl">PIN</label>
+    <div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required aria-label="PIN">
+    <button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div></div>{% endif %}
+</div>
+{%- endmacro %}
+{% set lnmap = {} %}{% for ln in source %}{% set t = ln.text.strip() %}{% if t and t not in lnmap %}{% if lnmap.update({t: ln.no}) %}{% endif %}{% endif %}{% endfor %}
 
-<section class="card {% if items %}warnbox{% else %}okbox{% endif %}">
-  <h2>{% if items %}{{ items|length }} item(s) need your check{% else %}No engine flags or accounting alarms{% endif %}</h2>
-  <form method="post" action="/review/{{ sid }}/approve">
+<div class="revhead">
+<h1>Clinician review · {{ sid }}</h1>
+<p class="meta">{{ plan.patient_name or '' }} {% if plan.age %}· {{ plan.age }} y{% endif %} {% if plan.dod %}· discharged {{ plan.dod }}{% endif %} · template: {{ plan.template or 'unknown' }}</p>
+{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}"><b>Readability score: {{ "%.1f"|format(reading.score) }}</b> (<abbr title="A school-grade estimate of how hard the English plan is to read: lower is easier">Flesch-Kincaid grade</abbr>) · readable by about <b>Class {{ reading['class'] }}</b> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}
+</div>
+
+{% if not pin_needed %}<p class="banner warn">⚠ Demo mode: no reviewer list is set up, so reviewer names are not checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --name "Dr. ..."</code>; names and PINs are then required.</p>{% endif %}
+{% if error.startswith('reviewer-') %}<p class="banner err" role="alert">✖ Not saved. {% if error == 'reviewer-unknown' %}This name is not on the reviewer list.{% elif error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: this name is locked for 5 minutes.{% endif %}</p>{% endif %}
+{% if edited_from %}<p class="banner info">ℹ Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
+
+<section class="card {% if is_approved %}ok{% elif items %}warn{% else %}ok{% endif %}" id="approval">
+  <h2 class="cardtitle"><span class="ico" aria-hidden="true">{{ '!' if items else '✔' }}</span>{% if items %}{{ items|length }} item(s) need your check{% else %}No engine flags or accounting alarms{% endif %}</h2>
+  <form method="post" action="/review/{{ sid }}/approve" id="approvalform" data-busy="">
     {% for it in items %}
-      <label class="check"><input type="checkbox" name="{{ it.key }}" {% if it.key in approved %}checked{% endif %}>
-        <span class="badge {{ it.kind }}">{{ it.kind }}</span> {{ it.text }}</label>
+      <label class="ck"><input type="checkbox" name="{{ it.key }}" data-item {% if it.key in approved %}checked{% endif %}><span class="bx" aria-hidden="true"></span>
+        <span class="txt"><span class="badge {{ it.kind }}">{{ it.kind }}</span><span>{{ it.text }}</span></span></label>
     {% endfor %}
-    <label class="check strong"><input type="checkbox" name="plan" {% if 'plan' in approved %}checked{% endif %}>
-      I have compared every medicine, dose, stop and date below with the source summary.</label>
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" value="{{ info.reviewer or '' }}" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
-    {% if error == 'name' %}<p class="warnbox">Type the reviewer's name to save the approval.</p>{% endif %}
-    <button type="submit">Save approval</button>
-    {% if info.reviewer %}<span class="muted">Last saved by {{ info.reviewer }} at {{ info.time }}</span>{% endif %}
+    <label class="ck final"><input type="checkbox" name="plan" {% if 'plan' in approved %}checked{% endif %}><span class="bx" aria-hidden="true"></span>
+      <span class="txt">I have compared every medicine, dose, stop and date below with the source summary.</span></label>
+    <div class="meter" aria-live="polite"><div class="row"><b data-count></b><span class="muted" id="finalstate"></span></div>
+      <div class="track"><div class="fill" id="meterfill"></div></div></div>
+    {% call who() %}value="{{ info.reviewer or '' }}"{% endcall %}
+    {% if error == 'name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the approval.</p>{% endif %}
+    <div class="actions">
+      <button type="submit">Save approval</button>
+      {% if not is_approved %}<span class="muted small">The fridge sheet unlocks after every item above and the final box are ticked.</span>{% endif %}
+      {% if info.reviewer %}<span class="muted small">Last saved by {{ info.reviewer }} at {{ info.time }}</span>{% endif %}
+    </div>
     {% if is_approved %}
-      <span class="stamp">Approved</span>
+    <div class="approvedbar">
+      <span class="stamp">✔ Approved</span>
       <a class="btn" href="/sheet/{{ sid }}?lang=hi">Fridge sheet (Hindi)</a>
       <a class="btn" href="/sheet/{{ sid }}?lang=en">Fridge sheet (English)</a>
-      <a class="btn" href="/week/{{ sid }}?lang=hi">Week timetable</a>
-    {% else %}
-      <span class="muted">The fridge sheet unlocks after every item above and the final box are ticked.</span>
+      <a class="btn sec" href="/week/{{ sid }}?lang=hi">Week timetable</a>
+    </div>
     {% endif %}
   </form>
 </section>
-{% if untranslated %}<section class="card pendingbox"><h2>Hindi not known yet ({{ untranslated|length }})</h2>
-  <form method="post" action="/review/{{ sid }}/hindi">
+
+{% if untranslated %}<section class="card warn soft"><h2>Hindi not known yet ({{ untranslated|length }})</h2>
+  <form method="post" action="/review/{{ sid }}/hindi" data-busy="">
     <p class="muted">The Hindi sheet keeps these lines in English. Type the Hindi once: it is saved with your name and used for every later summary with the same sentence. Keep every number exactly as in the English.</p>
-    {% if error == 'hindi-numbers' %}<p class="warnbox">Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
-    {% if error == 'hindi-script' %}<p class="warnbox">Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
-    {% if error == 'hindi-name' %}<p class="warnbox">Type the reviewer's name to save the Hindi.</p>{% endif %}
+    {% if error == 'hindi-numbers' %}<p class="banner err" role="alert">✖ Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
+    {% if error == 'hindi-script' %}<p class="banner err" role="alert">✖ Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
+    {% if error == 'hindi-name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the Hindi.</p>{% endif %}
     {% for en in untranslated %}
-      <label class="check hindi-row"><input type="hidden" name="en_{{ loop.index0 }}" value="{{ en }}">{{ en }}<br>
-        <input type="text" name="hi_{{ loop.index0 }}" lang="hi" style="width:100%" placeholder="हिंदी में लिखें"></label>
+      <div class="hrow"><label class="en" for="hi_{{ loop.index0 }}">{{ en }}</label><input type="hidden" name="en_{{ loop.index0 }}" value="{{ en }}">
+        <input type="text" class="inp" id="hi_{{ loop.index0 }}" name="hi_{{ loop.index0 }}" lang="hi" placeholder="हिंदी में लिखें" data-en="{{ en }}">
+        <p class="numhint"></p></div>
     {% endfor %}
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
-    <button type="submit">Save the Hindi</button>
+    {{ who("Reviewer's name") }}
+    <div class="actions"><button type="submit">Save the Hindi</button></div>
   </form>
 </section>{% endif %}
+
 {% if machine %}<section class="card"><h2>Hindi made by the offline translator ({{ machine|length }})</h2>
-  <form method="post" action="/review/{{ sid }}/hindi">
+  <form method="post" action="/review/{{ sid }}/hindi" data-busy="">
   <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve. If a line is wrong, correct it in its box: it is saved with your name and used instead of the machine Hindi, for this and every later summary. Lines left as they are stay machine Hindi.</p>
-    {% if error == 'hindi-numbers' %}<p class="warnbox">Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
-    {% if error == 'hindi-script' %}<p class="warnbox">Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
-    {% if error == 'hindi-name' %}<p class="warnbox">Type the reviewer's name to save the Hindi.</p>{% endif %}
+    {% if error == 'hindi-numbers' %}<p class="banner err" role="alert">✖ Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
+    {% if error == 'hindi-script' %}<p class="banner err" role="alert">✖ Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
+    {% if error == 'hindi-name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the Hindi.</p>{% endif %}
     {% for en, hi in machine %}
-      <label class="check hindi-row"><input type="hidden" name="en_m{{ loop.index0 }}" value="{{ en }}">{{ en }}<br>
-        <input type="text" name="hi_m{{ loop.index0 }}" lang="hi" style="width:100%" value="{{ hi }}"></label>
+      <div class="hrow machine"><label class="en" for="hi_m{{ loop.index0 }}">{{ en }}</label> <span class="badge machine">⚙ machine Hindi</span><input type="hidden" name="en_m{{ loop.index0 }}" value="{{ en }}">
+        <input type="text" class="inp" id="hi_m{{ loop.index0 }}" name="hi_m{{ loop.index0 }}" lang="hi" value="{{ hi }}" data-en="{{ en }}" style="margin-top:8px">
+        <p class="numhint"></p></div>
     {% endfor %}
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
-    <button type="submit">Save my corrections</button>
+    {{ who("Reviewer's name") }}
+    <div class="actions"><button type="submit">Save my corrections</button></div>
   </form>
 </section>{% endif %}
+
 <details class="card"><summary>Correct the source text and run again</summary>
-  <form method="post" action="/review/{{ sid }}/edit">
+  <form method="post" action="/review/{{ sid }}/edit" data-busy="">
     <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>
-    <textarea name="text" rows="16" style="width:100%">{{ text }}</textarea>
-    <label class="check">Reviewer's name (required): <input type="text" name="reviewer" required>{% if pin_needed %} PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required style="width:7em">{% endif %}</label>
-    <button type="submit">Run again on the corrected text</button>
+    <textarea name="text" rows="16" aria-label="Summary text">{{ text }}</textarea>
+    {{ who() }}
+    <div class="actions"><button type="submit">Run again on the corrected text</button></div>
   </form>
 </details>
-{% if remarks %}<section class="card pendingbox"><h2>Remarks</h2>
-  <ul>{% for r in remarks %}<li>{{ r }}</li>{% endfor %}</ul>
-  <p class="muted">For information only: also printed on the fridge sheet; no tick needed.</p></section>{% endif %}
 
-<div class="cols review">
+{% if remarks %}<section class="card slate"><h2>Remarks</h2>
+  <ul>{% for r in remarks %}<li>{{ r }}</li>{% endfor %}</ul>
+  <p class="muted small">For information only: also printed on the fridge sheet; no tick needed.</p></section>{% endif %}
+
+<div class="compare">
   <section class="card source">
     <h2>Source summary</h2>
-    <pre>{% for ln in source %}<span class="ln {{ ln.cls }}"><i>{{ ln.no }}</i>{{ ln.text }}</span>
-{% endfor %}</pre>
+    <pre>{% for ln in source %}<span class="ln {{ ln.cls }}" id="ln{{ ln.no }}"><i>{{ ln.no }}</i>{{ ln.text }}</span>{% endfor %}</pre>
+    <p class="legend"><span class="sw g">green</span> medicine line read · <span class="sw r">red</span> stop line · <span class="sw s">light grey</span>: rest of the medicine section</p>
   </section>
   <section class="card">
     <h2>Medicines ({{ rows|length }})</h2>
-    <table class="meds">
+    <div class="tablewrap"><table class="meds">
       <thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Food</th><th>How long</th></tr></thead>
       <tbody>
       {% for r in rows %}
-        <tr><td><span class="dot" style="background:{{ r.colour }}"></span></td>
-          <td><b>{{ r.name }}</b><div class="src">source: {{ r.source_line }}</div>
-            {% for f in r.flags %}<div class="badge flag">{{ f }}</div>{% endfor %}</td>
+        {% set n = lnmap.get((r.source_line or '').strip()) %}
+        <tr><td><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
+          <td><b>{{ r.name }}</b><br>
+            {% if n %}<a class="srcbtn" href="#ln{{ n }}" data-line="{{ n }}" title="{{ r.source_line }}">source: line {{ n }}</a>
+            {% else %}<div class="srctext">source: {{ r.source_line }}</div>{% endif %}
+            {% for f in r.flags %}<div><a class="flagchip" href="#approval" title="{{ f }}">FLAG · see check list</a></div>{% endfor %}</td>
           <td>{{ r.dose }}</td>
           <td>{% if r.slots %}{{ r.slots|join(' · ') }}<br>{% endif %}{{ r.when }}</td>
-          <td>{{ r.food }}</td><td>{{ r.how_long }}</td></tr>
+          <td>{{ r.food or '—' }}</td><td>{{ r.how_long or '—' }}</td></tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     {% if plan.continue_previous %}<p><b>Continue previous:</b> {{ plan.continue_previous }}</p>{% endif %}
-    {% if line.care_plan.stop_medicines %}<h3>Stop</h3><ul>{% for s in line.care_plan.stop_medicines %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
-    <h3>Follow-up</h3><ul>{% for f in line.care_plan.follow_ups %}<li>{{ f.date }} · {{ f.with_whom }} · {{ f.purpose }}</li>{% endfor %}</ul>
-    <h3>Warning signs</h3><ul>{% for w in plan.warning_signs %}<li>{{ w }}</li>{% endfor %}</ul>
+    {% if line.care_plan.stop_medicines %}<div class="stopcard"><h3>✖ Stop</h3><ul>{% for s in line.care_plan.stop_medicines %}<li>{{ s }}</li>{% endfor %}</ul></div>{% endif %}
+    <h3>Follow-up</h3><ul>{% for f in line.care_plan.follow_ups %}<li>{{ f.date }} · {{ f.with_whom }} · {{ f.purpose }}</li>{% else %}<li class="muted">No follow-up written in the summary</li>{% endfor %}</ul>
+    <h3>Warning signs</h3><ul>{% for w in plan.warning_signs %}<li>{{ w }}</li>{% else %}<li class="muted">No warning signs written in the summary</li>{% endfor %}</ul>
     <details><summary>Patient text (English) · readability score {{ line.readability.score }}</summary><pre class="plain">{{ line.plain_text_en }}</pre></details>
     <details><summary>Patient text (Hindi)</summary><pre class="plain" lang="hi">{{ line.translation.text }}</pre></details>
   </section>
 </div>
+<div class="mbar no-print"><span data-count></span><a class="btn sm" href="#approval">Go to approval</a></div>
 {% endblock %}

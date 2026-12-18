@@ -1,5 +1,18 @@
 # STATUS — read this first
 
+## v2.23 (2026-12-18): new frontend, one-page sheet, family link + QR, offline copy
+
+- **Frontend** rebuilt to the design PDF: stepper, id filter, paste counter, review progress meter, PIN show/hide,
+  source-line jump, Hindi number hint, phone layout. Field names and server checks unchanged.
+- **One-page fridge sheet** (user's request): advice moved onto page 1; long sheets print smaller (down to 82 %,
+  about 9.4 pt), never cut. Measured with Edge print-to-PDF / the sheet's own fit script: 400 sheets, 0 need 2
+  pages; 94 of 100 random at full size. The old ">= 11 pt" promise now holds only for sheets that fit at full size.
+- **Family link + QR** (`app/share.py`, `/f/<token>`), optional 4-digit code, noindex, preview robots blocked,
+  staff pages local-only, offline HTML with audio (`/sheet/<id>/offline`). New dependency: segno 1.6.6 (BSD).
+- **Not yet verified on a real phone.** The app must run with `--host 0.0.0.0` and the phone must be on the same
+  Wi-Fi / hotspot; Windows Firewall must allow Python on that network.
+- Proof: 837 tests pass (11 new in `test_share.py`), ruff clean, dev score 1.0000, all 2,000 summaries clean.
+
 ## FINAL SUMMARY (2026-12-16) — all 15 chunks (00–14) done, nothing BLOCKED
 **What you must do:**
 1. Upload `outputs/ZE2K26052_H2.zip` (team ID ZE2K26052; `make_zip.py` writes this name). The zip holds exactly

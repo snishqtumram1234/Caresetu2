@@ -3,14 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{# patient pages are never indexed, cached by search engines or previewed; no title carries a name #}
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
 <title>{% block title %}CareSetu 2.0{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css?v=2.4">
+{% if inline_css %}<style>{{ inline_css|safe }}</style>
+{% else %}<link rel="stylesheet" href="/static/style.css?v=3.3">
+<script src="/static/app.js?v=3.3" defer></script>{% endif %}
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 <header class="topbar no-print">
-  <a class="brand" href="/">CareSetu 2.0</a>
-  <span class="tag">clinician-assisting discharge care plans · synthetic data · not medical advice</span>
+  {% if mode in ('family', 'offline') %}<span class="brand"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 19h30M5 19V7M29 19V7M5 7c6 7 18 7 24 0M11 19v-6M17 19v-5M23 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>CareSetu 2.0</span>
+  {% else %}<a class="brand" href="/" aria-label="CareSetu 2.0 home"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 19h30M5 19V7M29 19V7M5 7c6 7 18 7 24 0M11 19v-6M17 19v-5M23 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>CareSetu 2.0</a>
+  <span class="tag">clinician-assisting discharge care plans · synthetic data · not medical advice</span>{% endif %}
 </header>
+{% block stepper %}{% endblock %}
 <main>{% block content %}{% endblock %}</main>
 </body>
 </html>

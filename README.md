@@ -372,6 +372,7 @@ frequency, duration and date is read by the rules in `FULL_CODE/caresetu/`.
 | piper-tts (optional) | GPL-3.0-or-later; installed separately, not bundled | offline Hindi audio |
 | hi_IN-pratham-medium voice (optional) | CC-BY-NC-SA 4.0 | offline Hindi audio |
 | ElevenLabs API (optional) | ElevenLabs terms of service | cloud Hindi audio |
+| segno 1.6.6 | BSD-3-Clause | QR code of the family link on the fridge sheet |
 | Noto Sans Devanagari font | SIL Open Font Licence 1.1 (licence file bundled) | Hindi on screen and in print |
 
 Versions are pinned in `FULL_CODE/requirements-lock.txt`. Licences were read from each installed package's

@@ -9,6 +9,7 @@ to outputs/approvals_log.jsonl. Pasted and edited summaries live in memory for t
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import random
@@ -33,7 +34,7 @@ from caresetu import config, mt_hi, speech_hi, writer_hi  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
-from . import audio, reviewers, views  # noqa: E402
+from . import audio, reviewers, share, views  # noqa: E402
 
 MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
 MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
@@ -55,7 +56,31 @@ async def _lifespan(_app):
 
 app = FastAPI(title="CareSetu 2.0", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+# Staff pages (review, approve, edit, sheet tools) answer only on this computer. When the app is started with
+# --host 0.0.0.0 so that phones on the Wi-Fi / hotspot can open the family link, those phones reach only the
+# family link pages (/f/...) and the style files, never the review screens of other patients.
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+FAMILY_PATHS = ("/f/", "/static/")
+
+
+@app.middleware("http")
+async def _guard(request: Request, call_next):
+    client = request.client.host if request.client else ""
+    family = request.url.path.startswith(FAMILY_PATHS)
+    if client not in LOCAL_CLIENTS and not family:
+        return PlainTextResponse("Not available from this network.", status_code=403)
+    response = await call_next(request)
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive, nosnippet"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if family and not request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.globals["UI"] = views.UI  # the locked notice shows both languages
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
 # a pasted or edited summary: the pack's longest is 5,341 characters; anything far longer is refused
@@ -459,20 +484,245 @@ def get_audio(sid: str, download: int = 0):
     )
 
 
-@app.get("/sheet/{sid}", response_class=HTMLResponse)
-def sheet(
-    request: Request, sid: str, lang: str = "hi", part: str = "all", msg: str = Query("", alias="audio")
-):
-    """The fridge sheet: page 1 (front) holds warnings, medicines, stops, pending tests and visits; the back
-    page holds the home advice and word meanings. part=front prints the 1-page sheet only."""
-    lang = "en" if lang == "en" else "hi"
+def _audio_file(res):
+    """(path, engine) of the audio made from this plan's exact checked speech text, or None."""
+    text, problems = speech_hi.build(views.sheet_model(res, "hi"))
+    return None if problems else audio.existing(text)
+
+
+def _speech_text(res, lang: str) -> str:
+    """What the Listen button reads: for Hindi the checked speech text of the approved plan (numbers as words,
+    no name, no ids; empty when the check fails, and then there is no Listen button), for English the plain
+    English plan."""
+    if lang == "hi":
+        text, problems = speech_hi.build(views.sheet_model(res, "hi"))
+        return "" if problems else text
+    return res.line["plain_text_en"]
+
+
+def _sheet_ctx(sid: str, lang: str, mode: str):
     res = _result(sid)
     ctx = views.sheet_model(res, lang)
-    approved = is_approved(sid)
-    ctx.update({"sid": sid, "approved": approved, "info": APPROVAL_INFO.get(sid, {}), "part": part})
+    ctx.update({"sid": sid, "approved": is_approved(sid), "info": APPROVAL_INFO.get(sid, {}), "mode": mode})
+    ctx["speech_text"] = _speech_text(res, lang) if ctx["approved"] else ""
+    return res, ctx
+
+
+SHARE_MESSAGES = {
+    "made": ("ok", "✔ Family link made. Print the sheet: its QR code is at the top."),
+    "code-on": ("ok", "✔ The family code is on. Tell the family the 4 digits (not on the sheet)."),
+    "code-off": ("warn", "⚠ The family code is off: anyone with the link or the QR code can open the sheet."),
+    "revoked": ("ok", "✔ The link was stopped. Printed QR codes no longer open the sheet."),
+    "code-bad": ("err", "✖ Not done: the family code must be exactly 4 digits."),
+    "no-link": ("err", "✖ Not done: make the family link first."),
+    "not-approved": ("err", "✖ Not done: the plan must be approved first."),
+    "name": ("err", "✖ Not done: type the reviewer's name."),
+    **{f"reviewer-{k}": ("err", f"✖ Not done. {v}") for k, v in REFUSED.items()},
+}
+
+
+def _share_state(request: Request, sid: str, msg: str) -> dict:
+    base, src = share.base_url(str(request.base_url))
+    note = {
+        "set": f"Link address (CARESETU_PUBLIC_URL): {base}.",
+        "lan": f"Link address: {base}, this computer on the Wi-Fi or phone hotspot. Phones on the same"
+        " network can open it only if the app was started with --host 0.0.0.0. Review pages still answer"
+        " only on this"
+        " computer.",
+        "local": "No Wi-Fi or hotspot address found: the link opens on this computer only. Join a Wi-Fi or a"
+        " phone hotspot, or set CARESETU_PUBLIC_URL; or use the offline copy below.",
+        "request": f"Link address: {base}.",
+    }[src]
+    st = {"pin_needed": reviewers.enabled(), "base_note": note, "token": None, "qr": None, "code_on": False}
+    found = share.for_summary(sid, _sha(_text(sid)))
+    if found:
+        token, rec = found
+        url = f"{base}/f/{token}"
+        st.update(token=token, url=url, qr=share.qr_svg(url), code_on=bool(rec.get("code")))
+    if msg in SHARE_MESSAGES:
+        st["message_kind"], st["message"] = SHARE_MESSAGES[msg]
+    return st
+
+
+@app.get("/sheet/{sid}", response_class=HTMLResponse)
+def sheet(
+    request: Request,
+    sid: str,
+    lang: str = "hi",
+    msg: str = Query("", alias="audio"),
+    share_msg: str = Query("", alias="share"),
+):
+    """The fridge sheet: one A4 page with warnings, medicines (morning / afternoon / night columns), stops,
+    pending tests, visits and the home advice. Locked until the plan is approved."""
+    lang = "en" if lang == "en" else "hi"
+    res, ctx = _sheet_ctx(sid, lang, "staff")
+    approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
     ctx["audio"] = _audio_state(sid, res, msg) if (approved and lang == "hi") else None
+    ctx["share"] = _share_state(request, sid, share_msg) if approved else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
+
+
+@app.post("/sheet/{sid}/share")
+async def share_link(request: Request, sid: str):
+    """Make, re-code or stop the family link of an approved plan. Needs the reviewer (and PIN). The family
+    code is never logged."""
+    form = await request.form()
+    lang = "en" if form.get("lang") == "en" else "hi"
+    back = f"/sheet/{sid}?lang={lang}&share="
+    if not is_approved(sid):
+        return RedirectResponse(back + "not-approved", 303)
+    reviewer, why = _reviewer(form, sid)
+    if not reviewer:
+        return RedirectResponse(back + ("name" if why == "name" else "reviewer-" + why), 303)
+    action = str(form.get("action", ""))
+    code = str(form.get("code", "")).strip()
+    sha = _sha(_text(sid))
+    found = share.for_summary(sid, sha)
+    if action == "create":
+        if code and share.code_problem(code):
+            return RedirectResponse(back + "code-bad", 303)
+        share.create(sid, sha, reviewer, code)
+        result = "made"
+    elif action in ("code", "nocode", "revoke") and not found:
+        return RedirectResponse(back + "no-link", 303)
+    elif action == "code":
+        if share.code_problem(code):
+            return RedirectResponse(back + "code-bad", 303)
+        share.set_code(found[0], code)
+        result = "code-on"
+    elif action == "nocode":
+        share.set_code(found[0], "")
+        result = "code-off"
+    elif action == "revoke":
+        share.revoke(sid)
+        result = "revoked"
+    else:
+        return RedirectResponse(back, 303)
+    _log({"action": f"family_link_{result}", "summary_id": sid, "reviewer": reviewer, "time": _now()})
+    return RedirectResponse(back + result, 303)
+
+
+def _offline_html(request: Request, sid: str, lang: str) -> str:
+    """One self-contained HTML file: the approved sheet, the style and the Hindi font inside, and (Hindi) the
+    audio made from this exact plan. Opens in any browser with no internet."""
+    res, ctx = _sheet_ctx(sid, lang, "offline")
+    css = (HERE / "static" / "style.css").read_text(encoding="utf-8")
+    font = base64.b64encode((HERE / "static" / "fonts" / "NotoSansDevanagari.woff2").read_bytes()).decode()
+    css = css.replace(
+        'url("/static/fonts/NotoSansDevanagari.woff2")', f'url("data:font/woff2;base64,{font}")'
+    )
+    ctx.update({"inline_css": css, "share": None, "audio_src": None, "request": request})
+    found = _audio_file(res) if lang == "hi" else None
+    if found:
+        path, _engine = found
+        mime = "audio/mpeg" if path.suffix == ".mp3" else "audio/wav"
+        ctx["audio_src"] = f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+    return templates.get_template("sheet.html").render(ctx)
+
+
+def _offline_response(request: Request, sid: str, lang: str) -> HTMLResponse:
+    name = "care-sheet-hindi.html" if lang == "hi" else "care-sheet-english.html"
+    return HTMLResponse(
+        _offline_html(request, sid, lang), headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
+
+
+@app.get("/sheet/{sid}/offline")
+def sheet_offline(request: Request, sid: str, lang: str = "hi"):
+    """The offline copy, for staff to send when there is no Wi-Fi. Approved plans only."""
+    lang = "en" if lang == "en" else "hi"
+    if not is_approved(sid):
+        raise HTTPException(status_code=403, detail="The plan is not approved.")
+    return _offline_response(request, sid, lang)
+
+
+def _family_sid(token: str) -> str | None:
+    """The summary of a family link, only while its plan is approved for the exact same text."""
+    rec = share.lookup(token)
+    if rec is None:
+        return None
+    sid = rec["sid"]
+    try:
+        same = rec["text_sha256"] == _sha(_text(sid))
+    except HTTPException:
+        return None
+    return sid if same and is_approved(sid) else None
+
+
+def _family_page(request: Request, token: str, lang: str, state: str, error: str = "", status: int = 200):
+    ctx = {
+        "state": state,
+        "token": token,
+        "lang": lang,
+        "ui": views.UI[lang],
+        "error": error,
+        "mode": "family",
+    }
+    return templates.TemplateResponse(request, "family_gate.html", ctx, status_code=status)
+
+
+def _family_open(request: Request, token: str) -> bool:
+    return share.unlocked(token, request.cookies.get(share.cookie_name(token)))
+
+
+@app.get("/f/{token}", response_class=HTMLResponse)
+def family(request: Request, token: str, lang: str = "hi"):
+    """The family's view of the approved sheet (from the QR code). Link-preview robots get an empty page."""
+    lang = "en" if lang == "en" else "hi"
+    if share.PREVIEW_BOTS.search(request.headers.get("user-agent", "")):
+        return _family_page(request, token, lang, "bot")
+    sid = _family_sid(token)
+    if sid is None:
+        return _family_page(request, token, lang, "gone", status=404)
+    if not _family_open(request, token):
+        return _family_page(request, token, lang, "gate")
+    res, ctx = _sheet_ctx(sid, lang, "family")
+    ctx["token"] = token
+    ctx["audio_src"] = f"/f/{token}/audio" if (lang == "hi" and _audio_file(res)) else None
+    return templates.TemplateResponse(request, "sheet.html", ctx)
+
+
+@app.post("/f/{token}/unlock")
+async def family_unlock(request: Request, token: str):
+    form = await request.form()
+    lang = "en" if form.get("lang") == "en" else "hi"
+    if _family_sid(token) is None:
+        return _family_page(request, token, lang, "gone", status=404)
+    why = share.check_code(token, str(form.get("code", "")).strip())
+    if why:
+        return _family_page(request, token, lang, "gate", error=why, status=403)
+    r = RedirectResponse(f"/f/{token}?lang={lang}", status_code=303)
+    r.set_cookie(
+        share.cookie_name(token),
+        share.cookie_value(token),
+        max_age=30 * 24 * 3600,
+        path=f"/f/{token}",
+        httponly=True,
+        samesite="lax",
+    )
+    return r
+
+
+@app.get("/f/{token}/audio")
+def family_audio(request: Request, token: str):
+    sid = _family_sid(token)
+    if sid is None or not _family_open(request, token):
+        raise HTTPException(status_code=404)
+    found = _audio_file(_result(sid))
+    if not found:
+        raise HTTPException(status_code=404)
+    path, _engine = found
+    return FileResponse(path, media_type="audio/mpeg" if path.suffix == ".mp3" else "audio/wav")
+
+
+@app.get("/f/{token}/offline")
+def family_offline(request: Request, token: str, lang: str = "hi"):
+    lang = "en" if lang == "en" else "hi"
+    sid = _family_sid(token)
+    if sid is None or not _family_open(request, token):
+        raise HTTPException(status_code=404)
+    return _offline_response(request, sid, lang)
 
 
 @app.get("/week/{sid}", response_class=HTMLResponse)

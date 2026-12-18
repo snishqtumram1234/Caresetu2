@@ -1,5 +1,6 @@
 numpy
 textstat
+segno
 fastapi
 uvicorn
 jinja2

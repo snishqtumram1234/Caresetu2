@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ ui.title }}{% endblock %}
 {% block bodyclass %}sheetpage{% endblock %}
+{% block stepper %}{% if approved and mode == 'staff' %}{% with step = 4 %}{% include "_stepper.html" %}{% endwith %}{% endif %}{% endblock %}
 {% block content %}
 {% macro slot_icon(kind) -%}
 {%- if kind == 'morning' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><path d="M6 20a10 10 0 0 1 20 0z" fill="#f59e0b"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M1 20h30" stroke="#b45309" stroke-width="2" stroke-linecap="round"/></svg>
@@ -9,49 +10,47 @@
 {%- elif kind == 'night' -%}<svg class="slotico" viewBox="0 0 32 24" aria-hidden="true"><path d="M20 3a9 9 0 1 0 8 13A8 8 0 0 1 20 3z" fill="#1e3a8a"/><circle cx="7" cy="6" r="1.3" fill="#1e3a8a"/><circle cx="11" cy="2.5" r="1" fill="#1e3a8a"/></svg>
 {%- endif -%}
 {%- endmacro %}
+{% macro advice_icon(kind) -%}
+<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff" stroke="#1b1f24" stroke-width="2"/>
+{%- if kind == 'diet' -%}<path d="M9 15h16a8 8 0 0 1-16 0zM13 11c0-2 2-2 2-4M19 11c0-2 2-2 2-4" fill="none" stroke="#1b1f24" stroke-width="2" stroke-linecap="round"/>
+{%- elif kind == 'activity' -%}<circle cx="18" cy="8" r="2.4" fill="#1b1f24"/><path d="M17 12l-3 7 4 3-1 6M14 19l-3 4M17 12l5 4 3-1M18 22l4 6" fill="none" stroke="#1b1f24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{%- elif kind == 'wound' -%}<rect x="7" y="13" width="20" height="8" rx="4" transform="rotate(-35 17 17)" fill="none" stroke="#1b1f24" stroke-width="2"/><path d="M15 15l4 4" stroke="#1b1f24" stroke-width="2"/>
+{%- else -%}<path d="M17 15v9" stroke="#1b1f24" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="10.5" r="1.6" fill="#1b1f24"/>
+{%- endif -%}</svg>
+{%- endmacro %}
+{% set advice_kind = {"Food": "diet", "खाना": "diet", "Activity": "activity", "चलना-फिरना और काम": "activity", "Wound care": "wound", "घाव की देखभाल": "wound"} %}
 {% if not approved %}{% include "locked.html" %}{% else %}
+{% if mode == 'staff' %}
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
-  <button id="speak">{{ ui.listen }}</button>
-  <a class="btn" href="/sheet/{{ sid }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a>
-  <a class="btn" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
-  {% if has_back %}<a class="btn" href="/sheet/{{ sid }}?lang={{ lang }}&amp;part={{ 'all' if part == 'front' else 'front' }}">{{ ui.front_only if part != 'front' else ui.with_back }}</a>{% endif %}
+  {% if speech_text %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
+  <span class="seg" role="group" aria-label="Language"><a href="/sheet/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>English</a><a href="/sheet/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi" {% if lang == 'hi' %}aria-current="true"{% endif %}>हिंदी</a></span>
+  <a class="btn sec" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
+  <span id="fitnote" class="small muted" lang="en"></span>
 </div>
-<div class="no-print" lang="en">{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}">Readability score: <strong>{{ "%.1f"|format(reading.score) }}</strong> (Flesch-Kincaid grade) · readable by about <strong>Class {{ reading['class'] }}</strong> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}</div>
-<p id="novoice" class="warnbox no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this computer, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
-{% if audio %}
-<section class="card audiobox no-print" lang="en">
-  <h2>Hindi audio for the family</h2>
-  {% if audio.message %}<p class="{{ 'okmsg' if audio.message.startswith('Audio') else 'warnbox' }}">{{ audio.message }}</p>{% endif %}
-  {% if audio.problems %}
-    <p class="warnbox">The audio cannot be made for this plan: the spoken numbers would not match the sheet. Nothing is sent.</p>
-  {% elif audio.engine %}
-    <audio controls preload="none" src="/audio/{{ sid }}"></audio>
-    <p><a class="btn" href="/audio/{{ sid }}?download=1">Download the audio (to send to the family's phone)</a>
-    <span class="muted">{{ 'Voice: George (ElevenLabs).' if audio.engine == 'cloud' else 'Voice: offline (Piper).' }} Made from this approved plan only; a changed plan needs new audio.</span></p>
-  {% elif audio.cloud or audio.offline %}
-    <form method="post" action="/sheet/{{ sid }}/audio" id="audioform">
-      <p class="muted">The audio says this sheet in Hindi: danger signs, medicines, stops, visits and advice. Every number is spoken as a word and checked against the sheet. The patient's name, age, hospital and ids are not in it.</p>
-      {% if audio.cloud %}
-      <label><input type="checkbox" name="consent" value="yes"> I agree that the plan's medical text (no name, no ids) is sent to ElevenLabs, a company outside the hospital, to make the voice.</label>
-      {% endif %}
-      <p><label>Reviewer's name: <input name="reviewer" required></label>
-      {% if audio.pin_needed %}<label>PIN: <input type="password" name="pin" inputmode="numeric" autocomplete="off" required></label>{% endif %}</p>
-      {% if audio.cloud %}<button type="submit" name="engine" value="cloud">Make the audio (George, ElevenLabs)</button>{% endif %}
-      {% if audio.offline %}<button type="submit" name="engine" value="offline">Make it offline (no internet needed)</button>{% endif %}
-      <p id="audioworking" class="muted" hidden>Making the audio: this takes up to a minute.</p>
-    </form>
-    <script>document.getElementById("audioform").addEventListener("submit", function () { document.getElementById("audioworking").hidden = false; });</script>
-  {% else %}
-    <p class="muted">No voice is set up. Add an ElevenLabs key to <code>.env</code> (see <code>FULL_CODE/.env.example</code>) or install the offline voice (<code>python FULL_CODE/scripts/get_voice_model.py</code>).</p>
+<div class="no-print" lang="en">{% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}">Readability score: <strong>{{ "%.1f"|format(reading.score) }}</strong> (Flesch-Kincaid grade) · readable by about <strong>Class {{ reading['class'] }}</strong> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan, on screen only</span></p>{% endif %}</div>
+{% else %}
+<div class="toolbar no-print">
+  <button onclick="window.print()">{{ ui.print }}</button>
+  {% if speech_text %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
+  {% if mode == 'family' %}
+  <span class="seg" role="group" aria-label="Language"><a href="/f/{{ token }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/f/{{ token }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a></span>
+  <a class="btn sec" href="/f/{{ token }}/offline?lang={{ lang }}">{{ ui.save_copy }}</a>
   {% endif %}
-  {% if not audio.problems %}<details><summary>What the audio says</summary><pre class="speech">{{ audio.text }}</pre></details>{% endif %}
-</section>
+</div>
+{% if audio_src %}<section class="card familyaudio no-print" lang="{{ lang }}"><h2>🔊 {{ ui.audio_title }}</h2><audio controls preload="none" src="{{ audio_src }}"></audio></section>{% endif %}
 {% endif %}
-<article class="sheet" lang="{{ lang }}">
+<p id="novoice" class="banner warn no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this device, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
+
+<div class="sheetwrap{{ '' if mode == 'staff' else ' solo' }}">
+<div>
+<div class="paper"><article class="sheet" lang="{{ lang }}">
   <header class="sheethead">
     <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>
-    <div class="stamp">✔ {{ ui.approved }}{% if info.reviewer %}<div class="who-ok">{{ info.reviewer }} · {{ info.time[:10] }}</div>{% endif %}</div>
+    <div class="headright">
+      <div class="seal">✔ {{ ui.approved }}{% if info.reviewer %}<div class="who-ok">{{ info.reviewer }} · {{ info.time[:10] }}</div>{% endif %}</div>
+      {% if mode == 'staff' and share and share.qr %}<div class="qr">{{ share.qr|safe }}<div class="qrcap">{{ ui.qr_caption }}</div></div>{% endif %}
+    </div>
   </header>
 
   <section class="redbox">
@@ -64,16 +63,18 @@
   <section>
     <h2>{{ ui.medicines }}</h2>
     <p class="packet">{{ ui.packet }}</p>
-    <table class="sheetmeds">
-      <thead><tr><th></th><th>{{ ui.medicine }}</th><th>{{ ui.how_much }}</th>
-        {% for s in slot_header %}<th class="slot">{{ slot_icon(slot_icons[loop.index0]) }}<div>{{ s }}</div></th>{% endfor %}
-        <th>{{ ui.food }}</th><th>{{ ui.how_long }}</th></tr></thead>
+    {# phone cards: the time words beside each tick (cells 4, 5, ... are the time columns) #}
+    <style>@media screen and (max-width: 767px) { {% for s in slot_header %}.sheetmeds td.slot:nth-child({{ loop.index + 3 }})::before { content: "{{ s }}: "; font-weight: 700; color: #5b6470; } {% endfor %} }</style>
+    <div class="tablewrap"><table class="sheetmeds">
+      <thead><tr><th></th><th scope="col">{{ ui.medicine }}</th><th scope="col">{{ ui.how_much }}</th>
+        {% for s in slot_header %}<th class="slot" scope="col">{{ slot_icon(slot_icons[loop.index0]) }}<div>{{ s }}</div></th>{% endfor %}
+        <th scope="col">{{ ui.food }}</th><th scope="col">{{ ui.how_long }}</th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr>
-          <td><span class="dot big" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
+          <td><span class="dot" style="background:{{ r.colour }}"><span class="dotnum">{{ r.num }}</span></span></td>
           <td class="name">{{ r.name }}{% for n in r.notes %}<div class="mednote">{{ n }}</div>{% endfor %}</td>
-          <td>{{ r.dose }}</td>
+          <td data-label="{{ ui.how_much }}">{{ r.dose }}</td>
           {% if r.slots %}
             {% for i in range(slot_header|length) %}<td class="slot">{{ r.slots[i] if i < r.slots|length else '' }}</td>{% endfor %}
           {% elif r.stated_slot and r.stated_slot in slot_icons %}
@@ -81,11 +82,11 @@
           {% else %}
             <td colspan="{{ slot_header|length }}" class="whenwords">{{ r.when }}{% if r.time_missing %}<div class="asktime">{{ ui.ask_time }}</div>{% endif %}</td>
           {% endif %}
-          <td>{% if r.stated_slot and r.stated_slot in slot_icons and not r.slots %}<div class="slotnote">{{ r.when }}</div>{% endif %}{{ r.food }}</td><td>{{ r.how_long }}</td>
+          <td class="food" data-label="{{ ui.food }}">{% if r.stated_slot and r.stated_slot in slot_icons and not r.slots %}<div class="slotnote">{{ r.when }}</div>{% endif %}{{ r.food }}</td><td data-label="{{ ui.how_long }}">{{ r.how_long }}</td>
         </tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     {% if continue_previous %}<p class="note">{{ continue_previous }}</p>{% endif %}
   </section>
 
@@ -93,33 +94,162 @@
 
   {% if pending %}<section class="pendingbox"><h2>{{ ui.pending }}</h2><ul>{% for x in pending %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
   {% if visits %}<section class="visitbox"><h2>{{ ui.visits }}</h2><ul class="visits">{% for v in visits %}<li>{{ v }}</li>{% endfor %}</ul></section>{% endif %}
-  <footer class="sheetfoot">{{ hospital }} · CareSetu 2.0 · {{ sid }}{% if has_back %} · {{ ui.see_back }}{% endif %}</footer>
 
-  {% if has_back and part != 'front' %}<div class="back">
-  <h2 class="backtitle">{{ ui.back_title }}</h2>
-  {% if advice %}<section class="advicegrid">{% for title, items in advice %}
-    <div class="advicebox"><h2>{{ title }}</h2><ul>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul></div>
-  {% endfor %}</section>{% endif %}
+  {% if advice or short_words %}
+  <section class="homeadvice">
+    <h2>{{ ui.advice_title }}</h2>
+    {% if advice %}<div class="advicegrid">{% for title, items in advice %}{% set k = advice_kind.get(title, 'other') %}
+      <div class="advicebox {{ k }}"><h3>{{ advice_icon(k) }}{{ title }}</h3><ul>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul></div>
+    {% endfor %}</div>{% endif %}
+    {% if short_words %}<p class="wordsline"><b>{{ ui.short_words }}:</b> {% for x in short_words %}{% set p = x.split(': ', 1) %}{% if p|length == 2 %}<b>{{ p[0] }}</b>: {{ p[1] }}{% else %}{{ x }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </section>
+  {% endif %}
+  <div class="fill"></div>
+  <footer class="sheetfoot"><span>{{ hospital }} · CareSetu 2.0 · {{ sid }}</span></footer>
+</article></div>
+</div>
 
-  {% if short_words %}<section class="wordsbox"><h2>{{ ui.short_words }}</h2><ul>{% for x in short_words %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
-  </div>{% endif %}
-</article>
+{% if mode == 'staff' %}
+<aside class="sidecards no-print" lang="en">
+{% if audio %}
+<section class="card audiocard">
+  <h2>Hindi audio for the family</h2>
+  {% if audio.message %}<p class="banner {{ 'ok' if audio.message.startswith('Audio') else 'warn' }}" role="status">{{ '✔' if audio.message.startswith('Audio') else '⚠' }} {{ audio.message }}</p>{% endif %}
+  {% if audio.problems %}
+    <p class="banner err">✖ The audio cannot be made for this plan: the spoken numbers would not match the sheet. Nothing is sent.</p>
+  {% elif audio.engine %}
+    <audio controls preload="none" src="/audio/{{ sid }}"></audio>
+    <a class="btn" href="/audio/{{ sid }}?download=1">Download the audio (to send to the family's phone)</a>
+    <p class="muted small">{{ 'Voice: George (ElevenLabs).' if audio.engine == 'cloud' else 'Voice: offline (Piper).' }} Made from this approved plan's checked speech text only. If the plan changes (an edit, a Hindi correction), this audio is no longer used: it must be made again.</p>
+  {% elif audio.cloud or audio.offline %}
+    <form method="post" action="/sheet/{{ sid }}/audio" id="audioform" data-busy="audioworking">
+      <p class="muted small">The audio says this sheet in Hindi: danger signs, medicines, stops, visits and advice. Every number is spoken as a word and checked against the sheet. The patient's name, age, hospital and ids are not in it.</p>
+      {% if audio.cloud %}
+      <label class="consent"><input type="checkbox" name="consent" value="yes"> I agree that the plan's medical text (no name, no ids) is sent to ElevenLabs, a company outside the hospital, to make the voice.</label>
+      {% endif %}
+      <label class="lbl">Reviewer's name: <input class="inp" name="reviewer" required autocomplete="off"></label>
+      {% if audio.pin_needed %}<label class="lbl">PIN:</label><div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" required aria-label="PIN"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>{% endif %}
+      {% if audio.cloud %}<button type="submit" name="engine" value="cloud">Make the audio (George, ElevenLabs)</button>{% endif %}
+      {% if audio.offline %}<button type="submit" name="engine" value="offline" class="sec">Make it offline (no internet needed)</button>{% endif %}
+      <p id="audioworking" class="banner info" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Making the audio: this takes up to a minute.</p>
+    </form>
+  {% else %}
+    <p class="muted">No voice is set up. Add an ElevenLabs key to <code>.env</code> (see <code>FULL_CODE/.env.example</code>) or install the offline voice (<code>python FULL_CODE/scripts/get_voice_model.py</code>).</p>
+  {% endif %}
+  {% if not audio.problems %}<details><summary>What the audio says</summary><pre class="speech" lang="hi">{{ audio.text }}</pre></details>{% endif %}
+</section>
+{% endif %}
+
+<section class="card sharecard">
+  <h2>Family link and QR code</h2>
+  {% if share.message %}<p class="banner {{ share.message_kind }}" role="status">{{ share.message }}</p>{% endif %}
+  {% if share.token %}
+    <div class="qrprev">{{ share.qr|safe if share.qr else '' }}</div>
+    <p class="small"><b>Link:</b> <a href="{{ share.url }}" target="_blank" rel="noopener noreferrer">{{ share.url }}</a></p>
+    <p class="small">The QR code is printed at the top of the sheet. Code: <b>{{ 'ON (4 digits)' if share.code_on else 'off' }}</b>{% if share.code_on %}. The family types it once on their phone.{% endif %}</p>
+  {% else %}
+    <p class="muted small">Makes a link with a random, unguessable token (no name or id in it) and prints its QR code on the sheet. It works only while this plan stays approved.</p>
+  {% endif %}
+  <form method="post" action="/sheet/{{ sid }}/share" data-busy="">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label class="lbl">Family code (optional): 4 digits, a PIN you choose or the patient's year of birth
+      <input class="inp" name="code" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="e.g. 1958"></label>
+    <label class="lbl">Reviewer's name: <input class="inp" name="reviewer" required autocomplete="off"></label>
+    {% if share.pin_needed %}<label class="lbl">PIN:</label><div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" required aria-label="PIN"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>{% endif %}
+    {% if share.token %}
+      <button type="submit" name="action" value="code">Turn the code on / change it</button>
+      {% if share.code_on %}<button type="submit" name="action" value="nocode" class="sec">Turn the code off</button>{% endif %}
+      <button type="submit" name="action" value="revoke" class="sec">Stop this link</button>
+    {% else %}
+      <button type="submit" name="action" value="create">Make the family link + QR</button>
+    {% endif %}
+  </form>
+  <p class="muted small">{{ share.base_note }}</p>
+  <a class="btn sec" href="/sheet/{{ sid }}/offline?lang={{ lang }}">Download offline copy (one HTML file{{ ', with the Hindi audio' if lang == 'hi' and audio and audio.engine else '' }})</a>
+  <p class="muted small">For when there is no Wi-Fi: one file with the sheet, the font{{ ' and the audio' if lang == 'hi' else '' }} inside. Send it to the family's phone; it opens in any browser without internet.</p>
+</section>
+</aside>
+{% endif %}
+</div>
 <script>
-  // Browser speech synthesis only (no server-side TTS). Uses a hi-IN voice when the browser has one.
+  // One page: when the sheet is too long for one A4 page it prints a little smaller, in steps, never below
+  // 82 % (about 9 pt). Measured on a hidden copy laid out with this page's own print rules at the printable
+  // size of A4 (194 x 283 mm). If even 82 % is too long, it prints on 2 pages: nothing is ever cut.
+  (function () {
+    const art = document.querySelector("article.sheet");
+    if (!art) { return; }
+    const STEPS = [1, 0.97, 0.94, 0.91, 0.88, 0.85, 0.82];
+    let probeCss = null;
+    function printRules() {
+      const out = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        let rules;
+        try { rules = sheet.cssRules; } catch (e) { continue; }
+        for (const r of Array.from(rules)) {
+          if (r.type !== CSSRule.MEDIA_RULE || r.media.mediaText.indexOf("print") < 0) { continue; }
+          for (const inner of Array.from(r.cssRules)) {
+            if (inner.type !== CSSRule.STYLE_RULE) { continue; }
+            const sel = inner.selectorText.split(",").map(function (x) { return ".fitprobe " + x.trim(); }).join(", ");
+            out.push(sel + " { " + inner.style.cssText + " }");
+          }
+        }
+      }
+      return out.join("\n");
+    }
+    function fit() {
+      if (!probeCss) {
+        probeCss = document.createElement("style");
+        probeCss.textContent = printRules() + "\n.fitprobe { position: absolute; left: -10000px; top: 0; width: 194mm;" +
+          " font-size: 11.5pt; line-height: 1.16; visibility: hidden; }";
+        document.head.appendChild(probeCss);
+      }
+      const ruler = document.createElement("div");
+      ruler.style.cssText = "position:absolute;left:-10000px;top:0;width:1px;height:283mm;visibility:hidden";
+      document.body.appendChild(ruler);
+      const limit = ruler.getBoundingClientRect().height * 0.985;
+      ruler.remove();
+      const probe = document.createElement("div");
+      probe.className = "fitprobe";
+      probe.setAttribute("aria-hidden", "true");
+      const copy = art.cloneNode(true);
+      probe.appendChild(copy);
+      document.body.appendChild(probe);
+      let chosen = null;
+      for (const z of STEPS) {
+        copy.style.zoom = z;
+        if (copy.getBoundingClientRect().height <= limit) { chosen = z; break; }
+      }
+      probe.remove();
+      const z = chosen === null ? STEPS[STEPS.length - 1] : chosen;
+      art.style.setProperty("--fit", String(z));
+      art.dataset.fit = chosen === null ? "2-pages" : String(z);
+      const note = document.getElementById("fitnote");
+      if (note) {
+        note.textContent = chosen === null ? "Too long for one page even at about 9 pt: it prints on 2 pages (nothing is cut)."
+          : z < 1 ? "Long sheet: it prints at about " + (11.5 * z).toFixed(1) + " pt to fit one A4 page." : "Prints on one A4 page.";
+      }
+    }
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fit); } else { window.addEventListener("load", fit); }
+    window.addEventListener("beforeprint", fit);
+  })();
+
+  // Browser speech synthesis (no server-side TTS): reads the checked speech text of the approved plan only.
   function withVoices(fn) {
-    // browsers load their voice list after the page: wait for it (at most about 1.5 s)
     if (window.speechSynthesis.getVoices().length) { fn(); return; }
     let done = false;
     const once = function () { if (!done) { done = true; fn(); } };
     window.speechSynthesis.addEventListener("voiceschanged", once);
     setTimeout(once, 1500);
   }
-  document.getElementById("speak").addEventListener("click", function () {
-    if (!("speechSynthesis" in window)) { document.getElementById("novoice").hidden = false; return; }
-    withVoices(speakNow);
-  });
+  const speakBtn = document.getElementById("speak");
+  if (speakBtn) {
+    speakBtn.addEventListener("click", function () {
+      if (!("speechSynthesis" in window)) { document.getElementById("novoice").hidden = false; return; }
+      withVoices(speakNow);
+    });
+  }
   function speakNow() {
-    const text = {{ speech_text|tojson }};
+    const text = {{ (speech_text or '')|tojson }};
     const lang = "{{ 'hi-IN' if lang == 'hi' else 'en-IN' }}";
     window.speechSynthesis.cancel();
     const voices = window.speechSynthesis.getVoices();

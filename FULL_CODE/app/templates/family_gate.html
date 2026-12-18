@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{# Family link pages without the plan: the code gate, a link that no longer works, and what preview robots get.
+   No name, date, hospital or id ever appears here. #}
+{% block title %}CareSetu{% endblock %}
+{% block content %}
+{% if state == 'gate' %}
+<section class="lockcard gate" lang="{{ lang }}">
+  <div class="lock"><svg width="64" height="76" viewBox="0 0 64 76" aria-hidden="true"><path d="M14 32V22a18 18 0 0 1 36 0v10" fill="none" stroke="#8a5a00" stroke-width="8"/><rect x="4" y="32" width="56" height="42" rx="8" fill="#8a5a00"/><circle cx="32" cy="49" r="6" fill="#fff4dc"/><rect x="29" y="52" width="6" height="12" rx="3" fill="#fff4dc"/></svg></div>
+  <h2>{{ ui.code_title }}</h2>
+  <p>{{ ui.code_help }}</p>
+  {% if error == 'wrong' %}<p class="banner err" role="alert">✖ {{ ui.code_wrong }}</p>{% elif error == 'locked' %}<p class="banner err" role="alert">✖ {{ ui.code_locked }}</p>{% endif %}
+  <form method="post" action="/f/{{ token }}/unlock" class="gateform">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <input class="inp codeinp" name="code" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required aria-label="{{ ui.code_title }}" autofocus>
+    <button type="submit" class="lg">{{ ui.open }}</button>
+  </form>
+  <p class="small muted"><a href="/f/{{ token }}?lang={{ 'en' if lang == 'hi' else 'hi' }}">{{ 'English' if lang == 'hi' else 'हिंदी' }}</a></p>
+</section>
+{% elif state == 'gone' %}
+<section class="lockcard" lang="hi"><h2>{{ UI.hi.link_gone }}</h2><p class="en" lang="en">{{ UI.en.link_gone }}</p></section>
+{% else %}
+<section class="card"><h2>CareSetu</h2><p class="muted">Care sheet. Open it on the phone it was given to.</p></section>
+{% endif %}
+{% endblock %}

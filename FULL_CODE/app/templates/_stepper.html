@@ -1,0 +1,13 @@
+{# Progress stepper: step = the current step (2 review, 4 sheet/week/audio); approved unlocks step 4. #}
+<nav class="stepper no-print" aria-label="Progress">
+  <a class="step done" href="/">✓ Open summary</a>
+  {% if approved %}
+    <a class="step done" href="/review/{{ sid }}">✓ Review &amp; tick</a>
+    <a class="step done" href="/review/{{ sid }}#approval">✓ Approve</a>
+    <a class="step {{ 'now' if step == 4 else 'done' }}" href="/sheet/{{ sid }}?lang=hi" {% if step == 4 %}aria-current="step"{% endif %}><span class="n">4</span> Sheet · Week · Audio</a>
+  {% else %}
+    <a class="step now" href="/review/{{ sid }}" aria-current="step"><span class="n">2</span> Review &amp; tick</a>
+    <a class="step" href="/review/{{ sid }}#approval"><span class="n">3</span> Approve</a>
+    <span class="step locked" title="Unlocks after approval"><span class="n">4</span> Sheet · Week · Audio 🔒</span>
+  {% endif %}
+</nav>

@@ -34,6 +34,7 @@ regex==2026.12.10
 ruff==0.17.7
 setuptools==84.2.1
 starlette==1.10.0
+segno==1.6.6
 textstat==0.7.13
 tqdm==4.70.2
 typing-inspection==0.4.5

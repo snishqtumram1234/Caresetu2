@@ -1,4 +1,7 @@
-<section class="card warnbox">
-  <h2>{{ ui.not_approved }}</h2>
-  <p><a class="btn" href="/review/{{ sid }}">Open the review screen</a></p>
+{# Shown in place of the sheet / week page until the plan is approved: no plan data of any kind. #}
+<section class="lockcard" role="alert">
+  <div class="lock"><svg width="64" height="76" viewBox="0 0 64 76" aria-hidden="true"><path d="M14 32V22a18 18 0 0 1 36 0v10" fill="none" stroke="#8a5a00" stroke-width="8"/><rect x="4" y="32" width="56" height="42" rx="8" fill="#8a5a00"/><circle cx="32" cy="49" r="6" fill="#fff4dc"/><rect x="29" y="52" width="6" height="12" rx="3" fill="#fff4dc"/></svg></div>
+  <h2 lang="hi">{{ UI.hi.not_approved }}</h2>
+  <p class="en" lang="en">{{ UI.en.not_approved }}</p>
+  <a class="btn lg" href="/review/{{ sid }}">Open the review screen</a>
 </section>
