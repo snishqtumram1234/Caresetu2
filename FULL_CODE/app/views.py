@@ -88,7 +88,7 @@ UI = {
         "ask_time": "(time not written: ask your doctor when)",
         "packet": "Before taking a medicine, match the name printed on its strip or box with the name below.",
         "advice_title": "Advice for home",
-        "qr_caption": "Scan with a phone: this sheet and the Hindi audio",
+        "qr_caption": "Scan with a phone to open this sheet and listen to it",
         "code_title": "Type the code",
         "code_help": "Type the 4-digit code the hospital gave you (or the patient's year of birth).",
         "code_wrong": "Wrong code. Try again.",

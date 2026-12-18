@@ -257,3 +257,24 @@ def test_render_address_is_used_for_the_qr(monkeypatch):
     monkeypatch.delenv("CARESETU_PUBLIC_URL", raising=False)
     monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://caresetu.onrender.com/")
     assert share.base_url("http://localhost:8765") == ("https://caresetu.onrender.com", "set")
+
+
+def test_the_english_sheet_qr_opens_the_english_family_view(client):
+    sid = approved_sid(client)
+    act(client, sid, "create")
+    token = token_of(sid)
+    en = client.get(f"/sheet/{sid}?lang=en").text
+    hi = client.get(f"/sheet/{sid}?lang=hi").text
+    assert f"/f/{token}?lang=en" in en  # the printed QR and the link both carry the language
+    assert f"/f/{token}?lang=en" not in hi and f"/f/{token}" in hi
+    family_en = client.get(f"/f/{token}?lang=en").text
+    assert '<article class="sheet" lang="en"' in family_en
+    assert 'id="speak"' in family_en  # English Listen button on the family phone
+
+
+def test_listen_speaks_inside_the_tap(client):
+    """Phones speak only when speak() runs in the tap itself: the click must not wait for the voice list."""
+    sid = approved_sid(client)
+    page = client.get(f"/sheet/{sid}?lang=en").text
+    handler = page.split('speakBtn.addEventListener("click"')[1].split("});")[0]
+    assert "speakNow();" in handler and "setTimeout" not in handler and "voiceschanged" not in page

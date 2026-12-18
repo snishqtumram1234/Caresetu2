@@ -234,30 +234,29 @@
   })();
 
   // Browser speech synthesis (no server-side TTS): reads the checked speech text of the approved plan only.
-  function withVoices(fn) {
-    if (window.speechSynthesis.getVoices().length) { fn(); return; }
-    let done = false;
-    const once = function () { if (!done) { done = true; fn(); } };
-    window.speechSynthesis.addEventListener("voiceschanged", once);
-    setTimeout(once, 1500);
+  // Phones (Safari on iPhone, Chrome on Android) speak only when speak() runs inside the tap itself, so nothing
+  // here waits for the voice list: we speak at once with the language set, and the phone picks its own voice.
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.getVoices();  // start loading the voice list early
   }
   const speakBtn = document.getElementById("speak");
   if (speakBtn) {
     speakBtn.addEventListener("click", function () {
       if (!("speechSynthesis" in window)) { document.getElementById("novoice").hidden = false; return; }
-      withVoices(speakNow);
+      speakNow();
     });
   }
   function speakNow() {
     const text = {{ (speech_text or '')|tojson }};
     const lang = "{{ 'hi-IN' if lang == 'hi' else 'en-IN' }}";
-    window.speechSynthesis.cancel();
-    const voices = window.speechSynthesis.getVoices();
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const voices = synth.getVoices();
     const base = lang.slice(0, 2);
     const v = voices.find(function (x) { return x.lang.replace("_", "-") === lang; }) ||
-      voices.find(function (x) { return x.lang.toLowerCase().startsWith(base); });
-    if (!v && (base === "hi" || voices.length)) {
-      // never read Hindi text with an English voice: say so on the page instead
+      voices.find(function (x) { return x.lang.toLowerCase().replace("_", "-").startsWith(base); });
+    if (!v && base === "hi" && voices.length) {
+      // the voice list is known and has no Hindi voice: never read Hindi with an English voice
       document.getElementById("novoice").hidden = false;
       return;
     }
@@ -266,8 +265,13 @@
       u.lang = lang;
       if (v) { u.voice = v; }
       u.rate = 0.9;
-      window.speechSynthesis.speak(u);
+      synth.speak(u);
     });
+    if (synth.paused) { synth.resume(); }
+    // nothing started after 4 seconds: this browser has no usable voice; say so on the page
+    setTimeout(function () {
+      if (!synth.speaking && !synth.pending) { document.getElementById("novoice").hidden = false; }
+    }, 4000);
   }
 </script>
 {% endif %}

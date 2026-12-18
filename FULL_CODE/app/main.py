@@ -550,7 +550,7 @@ SHARE_MESSAGES = {
 }
 
 
-def _share_state(request: Request, sid: str, msg: str) -> dict:
+def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict:
     base, src = share.base_url(str(request.base_url))
     note = {
         "set": f"Link address (CARESETU_PUBLIC_URL): {base}.",
@@ -566,7 +566,7 @@ def _share_state(request: Request, sid: str, msg: str) -> dict:
     found = share.for_summary(sid, _sha(_text(sid)))
     if found:
         token, rec = found
-        url = f"{base}/f/{token}"
+        url = f"{base}/f/{token}" + ("?lang=en" if lang == "en" else "")  # the QR opens the sheet's language
         st.update(token=token, url=url, qr=share.qr_svg(url), code_on=bool(rec.get("code")))
     if msg in SHARE_MESSAGES:
         st["message_kind"], st["message"] = SHARE_MESSAGES[msg]
@@ -588,7 +588,7 @@ def sheet(
     approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
     ctx["audio"] = _audio_state(sid, res, msg) if (approved and lang == "hi") else None
-    ctx["share"] = _share_state(request, sid, share_msg) if approved else None
+    ctx["share"] = _share_state(request, sid, share_msg, lang) if approved else None
     return templates.TemplateResponse(request, "sheet.html", ctx)
 
 
