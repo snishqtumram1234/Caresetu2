@@ -352,6 +352,11 @@ frequency, duration and date is read by the rules in `FULL_CODE/caresetu/`.
   it read-only to run its checks. The glossary and drug reference come only from the official pack.
 - The git history is kept as it was written; no commit has been rewritten.
 
+## Deploy
+
+On Render with Docker: see `FULL_CODE/docs/DEPLOY.md` (staff password, reviewer PINs from a secret, QR on
+the Render address).
+
 ## Licences
 
 | Package or asset | Licence | Used for |

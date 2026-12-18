@@ -162,7 +162,9 @@ def lan_ip() -> str | None:
 def base_url(request_base: str) -> tuple[str, str]:
     """(base URL for the QR, where it came from). CARESETU_PUBLIC_URL wins; a localhost address is
     swapped for this computer's Wi-Fi / hotspot address so that a phone can reach it."""
-    env = os.environ.get("CARESETU_PUBLIC_URL", "").strip().rstrip("/")
+    # Render sets RENDER_EXTERNAL_URL (https://<name>.onrender.com) on every web service
+    env = os.environ.get("CARESETU_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or ""
+    env = env.strip().rstrip("/")
     if env:
         return env, "set"
     base = request_base.rstrip("/")

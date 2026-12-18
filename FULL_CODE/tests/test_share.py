@@ -215,3 +215,45 @@ def test_one_page_fit_never_prints_smaller_than_82_percent(client):
     css = client.get("/static/style.css").text
     assert ".sheet { zoom: var(--fit, 1); }" in css
     assert "@media screen and (max-width: 767px)" in css  # phone rules never reach the printed A4 page
+
+
+def test_a_tunnel_or_proxy_is_never_this_computer(client):
+    """A tunnel delivers outside visitors from 127.0.0.1; its forwarding header marks them as outside."""
+    assert client.get("/").status_code == 200
+    for header in ("X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "X-Real-IP"):
+        r = client.get("/", headers={header: "203.0.113.9"})
+        assert r.status_code == 403, header
+
+
+def test_hosted_server_staff_pages_need_the_staff_password(client, monkeypatch):
+    sid = approved_sid(client)
+    act(client, sid, "create")
+    token = token_of(sid)
+    monkeypatch.setenv("CARESETU_STAFF_PASSWORD", "river-lamp-42")
+    visitor = TestClient(main.app, client=("203.0.113.9", 50000))
+    for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples"):
+        r = visitor.get(path, headers={"X-Forwarded-For": "203.0.113.9"})
+        assert r.status_code == 401 and "Basic" in r.headers["www-authenticate"], path
+        assert visitor.get(path, auth=("staff", "wrong")).status_code == 401, path
+        assert visitor.get(path, auth=("staff", "river-lamp-42")).status_code == 200, path
+    # the family link and the style files need no staff password
+    assert visitor.get(f"/f/{token}").status_code == 200
+    assert visitor.get("/static/style.css").status_code == 200
+
+
+def test_reviewers_from_the_server_secret(client):
+    assert reviewers.from_env("Dr. Rao=2580; Dr. Meena=7391; bad entry; Dr. X=12") == 2
+    assert reviewers.check("Dr. Rao", "2580")[0] == "Dr. Rao"
+    assert reviewers.check("dr. meena", "7391")[0] == "Dr. Meena"
+    assert reviewers.check("Dr. X", "12")[0] is None  # a PIN must be 4-8 digits
+    text = reviewers.REVIEWERS_PATH.read_text(encoding="utf-8")
+    assert "2580" not in text and "7391" not in text  # only hashes are stored
+    assert reviewers.from_env("Dr. Rao=2580") == 0  # restart: nothing changes
+    assert reviewers.from_env("Dr. Rao=1111") == 1  # PIN changed in the secret
+    assert reviewers.check("Dr. Rao", "1111")[0] == "Dr. Rao"
+
+
+def test_render_address_is_used_for_the_qr(monkeypatch):
+    monkeypatch.delenv("CARESETU_PUBLIC_URL", raising=False)
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://caresetu.onrender.com/")
+    assert share.base_url("http://localhost:8765") == ("https://caresetu.onrender.com", "set")

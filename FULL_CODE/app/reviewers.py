@@ -63,6 +63,25 @@ def add(name: str, pin: str) -> None:
     REVIEWERS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def from_env(value: str | None = None) -> int:
+    """Reviewers from the CARESETU_REVIEWERS secret ("Dr. Rao=2580; Dr. Meena=7391"), for a server
+    with no shell (Render). Each entry is added (PIN hashed) unless already listed with the same PIN.
+    Returns how many were added or changed; an entry that is not "name=PIN" (4-8 digits) is skipped.
+    PINs are never printed."""
+    value = os.environ.get("CARESETU_REVIEWERS", "") if value is None else value
+    changed = 0
+    for entry in value.split(";"):
+        name, sep, pin = entry.partition("=")
+        name, pin = " ".join(name.split()), pin.strip()
+        if not sep or not name or not PIN_RE.match(pin):
+            continue
+        if _key(name) in load() and check(name, pin)[0] is not None:
+            continue
+        add(name, pin)
+        changed += 1
+    return changed
+
+
 def remove(name: str) -> bool:
     data = load()
     if data.pop(_key(name), None) is None:

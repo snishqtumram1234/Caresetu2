@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
+import os
 import random
 import re
 import sys
@@ -57,19 +59,46 @@ async def _lifespan(_app):
 app = FastAPI(title="CareSetu 2.0", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
-# Staff pages (review, approve, edit, sheet tools) answer only on this computer. When the app is started with
-# --host 0.0.0.0 so that phones on the Wi-Fi / hotspot can open the family link, those phones reach only the
-# family link pages (/f/...) and the style files, never the review screens of other patients.
+# Who may open the staff pages (review, approve, edit, sheet tools, samples):
+# - CARESETU_STAFF_PASSWORD set (a hosted server, e.g. Render): anyone who types that password (the browser
+#   asks; any user name). Family links (/f/...) and the style files need no password.
+# - not set: this computer only. A request that came through a proxy or tunnel (X-Forwarded-For, Forwarded,
+#   CF-Connecting-IP, X-Real-IP) is never "this computer", even when it arrives from 127.0.0.1.
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 FAMILY_PATHS = ("/f/", "/static/")
+PROXY_HEADERS = ("x-forwarded-for", "forwarded", "cf-connecting-ip", "x-real-ip")
+
+
+def _staff_allowed(request: Request) -> tuple[bool, bool]:
+    """(allowed, password in use)."""
+    password = os.environ.get("CARESETU_STAFF_PASSWORD", "")
+    if password:
+        auth = request.headers.get("authorization", "")
+        if not auth.lower().startswith("basic "):
+            return False, True
+        try:
+            given = base64.b64decode(auth[6:].strip()).decode("utf-8").partition(":")[2]
+        except (ValueError, UnicodeDecodeError):
+            return False, True
+        return hmac.compare_digest(given.encode(), password.encode()), True
+    client = request.client.host if request.client else ""
+    proxied = any(h in request.headers for h in PROXY_HEADERS)
+    return client in LOCAL_CLIENTS and not proxied, False
 
 
 @app.middleware("http")
 async def _guard(request: Request, call_next):
-    client = request.client.host if request.client else ""
     family = request.url.path.startswith(FAMILY_PATHS)
-    if client not in LOCAL_CLIENTS and not family:
-        return PlainTextResponse("Not available from this network.", status_code=403)
+    if not family:
+        ok, with_password = _staff_allowed(request)
+        if not ok and with_password:
+            return PlainTextResponse(
+                "Staff password needed.",
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="CareSetu staff", charset="UTF-8"'},
+            )
+        if not ok:
+            return PlainTextResponse("Not available from this network.", status_code=403)
     response = await call_next(request)
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive, nosnippet"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -734,5 +763,6 @@ def week(request: Request, sid: str, lang: str = "hi"):
     return templates.TemplateResponse(request, "week.html", ctx)
 
 
+reviewers.from_env()  # a hosted server's reviewer list comes from the CARESETU_REVIEWERS secret
 load_approvals()  # approvals saved by an earlier run of the app
 load_hindi_memory()  # Hindi typed by reviewers in an earlier run
