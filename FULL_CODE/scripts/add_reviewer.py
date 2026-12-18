@@ -1,8 +1,8 @@
-"""Add, list or remove the reviewers who may approve plans in the web app (PINs are stored hashed).
+"""Add, count or remove reviewer PINs for the web app (PIN only: no names; PINs are stored hashed).
 
-    python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"      (asks for the PIN twice)
-    python FULL_CODE/scripts/add_reviewer.py --list
-    python FULL_CODE/scripts/add_reviewer.py --remove "Dr. A. Sharma"
+    python FULL_CODE/scripts/add_reviewer.py --add        (asks for the new PIN twice)
+    python FULL_CODE/scripts/add_reviewer.py --list       (how many PINs, and their random ids)
+    python FULL_CODE/scripts/add_reviewer.py --remove     (asks for the PIN to remove)
 
 The list is kept in outputs/reviewers.json (git-ignored). Restarting the app is not needed.
 """
@@ -22,30 +22,29 @@ from app import reviewers  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--name", help="add this reviewer (or change their PIN)")
-    g.add_argument("--list", action="store_true", help="list the reviewers (names only)")
-    g.add_argument("--remove", metavar="NAME", help="remove this reviewer")
+    g.add_argument("--add", action="store_true", help="add a reviewer PIN")
+    g.add_argument("--list", action="store_true", help="how many reviewer PINs there are")
+    g.add_argument("--remove", action="store_true", help="remove a reviewer PIN")
     args = ap.parse_args()
+    reviewers.forget_names()
     if args.list:
-        names = [r["name"] for r in reviewers.load().values()]
-        print(
-            "\n".join(names) if names else "no reviewer list: the app runs in demo mode (names not checked)"
-        )
+        ids = sorted(reviewers.load())
+        print(f"{len(ids)} reviewer PIN(s): {', '.join(ids)}" if ids else "no reviewer PINs: demo mode")
         return 0
     if args.remove:
-        ok = reviewers.remove(args.remove)
-        print("removed" if ok else "no such reviewer")
+        ok = reviewers.remove(getpass.getpass("PIN to remove (not shown): "))
+        print("removed" if ok else "no such PIN")
         return 0 if ok else 1
-    pin = getpass.getpass("PIN (4 to 8 digits, not shown): ")
+    pin = getpass.getpass("New PIN (4 to 8 digits, not shown): ")
     if getpass.getpass("Same PIN again: ") != pin:
         print("The two PINs differ; nothing saved.")
         return 1
     try:
-        reviewers.add(args.name, pin)
+        rid = reviewers.add(pin)
     except ValueError as e:
         print(f"Not saved: {e}.")
         return 1
-    print(f"Saved {args.name!r} in {reviewers.REVIEWERS_PATH}")
+    print(f"Saved as {rid} in {reviewers.REVIEWERS_PATH}")
     return 0
 
 

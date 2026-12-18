@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import main  # noqa: E402
+from app import main, reviewers  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
@@ -70,18 +70,16 @@ def test_teaching_the_hindi_removes_the_flag_and_puts_it_on_the_sheet(client):
     sid = paste(client)
     lines = main.untranslated(sid)
     assert NEW_ADVICE in lines
-    data = {"reviewer": "Dr. R", "en_0": NEW_ADVICE, "hi_0": "रोज़ नाश्ते से पहले और सोते समय ब्लड शुगर जाँचें"}
+    data = {"en_0": NEW_ADVICE, "hi_0": "रोज़ नाश्ते से पहले और सोते समय ब्लड शुगर जाँचें"}
     r = client.post(f"/review/{sid}/hindi", data=data, follow_redirects=True)
     assert r.status_code == 200
     assert NEW_ADVICE not in main.untranslated(sid)
     items = main.views.review_items(main._result(sid))
-    client.post(
-        f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on", "reviewer": "Dr. R"}
-    )
+    client.post(f"/review/{sid}/approve", data={it.key: "on" for it in items} | {"plan": "on"})
     assert "रोज़ नाश्ते से पहले और सोते समय ब्लड शुगर जाँचें" in client.get(f"/sheet/{sid}?lang=hi").text
     saved = json.loads(main.HINDI_MEMORY_PATH.read_text(encoding="utf-8"))
     assert saved[P.key(NEW_ADVICE)]["hi"] == "रोज़ नाश्ते से पहले और सोते समय ब्लड शुगर जाँचें"
-    assert saved[P.key(NEW_ADVICE)]["reviewer"] == "Dr. R"
+    assert saved[P.key(NEW_ADVICE)]["reviewer"] == "demo"  # demo mode: no PIN list, and never a name
     # a different summary with the same sentence is not flagged for it either
     other = paste(client, TEXT.replace("1. Tab. Metformin 500 mg", "1. Tab. Pan 40 mg"))
     assert NEW_ADVICE not in main.untranslated(other)
@@ -90,19 +88,19 @@ def test_teaching_the_hindi_removes_the_flag_and_puts_it_on_the_sheet(client):
 def test_hindi_with_different_numbers_is_refused(client):
     sid = paste(client)
     en = "Drink not more than 1.5 litres of fluid in a day"
-    data = {"reviewer": "Dr. R", "en_0": en, "hi_0": "दिन में 2 लीटर से ज़्यादा पानी न पिएँ"}
+    data = {"en_0": en, "hi_0": "दिन में 2 लीटर से ज़्यादा पानी न पिएँ"}
     r = client.post(f"/review/{sid}/hindi", data=data, follow_redirects=True)
     assert "numbers" in r.text
     assert en in main.untranslated(sid)
 
 
-def test_hindi_must_be_in_hindi_script_and_needs_a_name(client):
+def test_hindi_must_be_in_hindi_script_and_needs_the_pin(client):
     sid = paste(client)
-    r = client.post(
-        f"/review/{sid}/hindi", data={"reviewer": "Dr. R", "en_0": NEW_ADVICE, "hi_0": "weigh daily"}
-    )
+    r = client.post(f"/review/{sid}/hindi", data={"en_0": NEW_ADVICE, "hi_0": "weigh daily"})
     assert NEW_ADVICE in main.untranslated(sid)
-    r = client.post(f"/review/{sid}/hindi", data={"reviewer": " ", "en_0": NEW_ADVICE, "hi_0": "रोज़ शुगर जाँचें"})
+    reviewers.add("4821")
+    client.post("/login", data={"pin": "4821"})
+    r = client.post(f"/review/{sid}/hindi", data={"pin": " ", "en_0": NEW_ADVICE, "hi_0": "रोज़ शुगर जाँचें"})
     assert NEW_ADVICE in main.untranslated(sid)
     assert r.status_code == 200
 
@@ -111,7 +109,7 @@ def test_memory_is_loaded_again_after_a_restart(client):
     sid = paste(client)
     client.post(
         f"/review/{sid}/hindi",
-        data={"reviewer": "Dr. R", "en_0": NEW_ADVICE, "hi_0": "रोज़ नाश्ते से पहले शुगर जाँचें"},
+        data={"en_0": NEW_ADVICE, "hi_0": "रोज़ नाश्ते से पहले शुगर जाँचें"},
     )
     P.LEARNED.clear()
     main._result_cached.cache_clear()

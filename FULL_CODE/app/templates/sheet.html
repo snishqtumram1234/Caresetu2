@@ -32,13 +32,21 @@
 {% else %}
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
-  {% if speech_text %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
+  {% if speech_text and mode != 'family' %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
   {% if mode == 'family' %}
   <span class="seg" role="group" aria-label="Language"><a href="/f/{{ token }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/f/{{ token }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a></span>
   <a class="btn sec" href="/f/{{ token }}/offline?lang={{ lang }}">{{ ui.save_copy }}</a>
   {% endif %}
 </div>
-{% if audio_src %}<section class="card familyaudio no-print" lang="{{ lang }}"><h2>🔊 {{ ui.audio_title }}</h2><audio controls preload="none" src="{{ audio_src }}"></audio></section>{% endif %}
+{% if mode == 'family' and family_audio and family_audio.made %}<section class="card familyaudio no-print" id="listen" lang="{{ lang }}"><h2>🔊 {{ ui.audio_title }}</h2>
+  {% if audio_src %}<audio controls preload="none" src="{{ audio_src }}"></audio>
+  {% else %}<form method="post" action="/f/{{ token }}/listen" class="codeform">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label class="lbl">{{ ui.year_pin }}<input class="inp codeinp" name="year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required placeholder="1958"></label>
+    {% if family_audio.error %}<p class="banner err" role="alert">✖ {{ family_audio.error }}</p>{% endif %}
+    <button type="submit">{{ ui.year_go }}</button>
+  </form>{% endif %}
+</section>{% elif audio_src %}<section class="card familyaudio no-print" lang="{{ lang }}"><h2>🔊 {{ ui.audio_title }}</h2><audio controls preload="none" src="{{ audio_src }}"></audio></section>{% endif %}
 {% endif %}
 <p id="novoice" class="banner warn no-print" hidden>{% if lang == 'hi' %}No Hindi voice is installed on this device, so the plan cannot be read aloud in Hindi. Add one in Windows Settings → Time &amp; language → Speech → Add voices → Hindi (or use Chrome / Edge on Android, which include one). The printed sheet is not affected.{% else %}No English voice was found in this browser, so the plan cannot be read aloud. The printed sheet is not affected.{% endif %}</p>
 
@@ -48,7 +56,7 @@
   <header class="sheethead">
     <div><h1>{{ ui.title }}</h1><div class="who">{{ patient }}{% if age %} · {{ age }} {{ ui.years }}{% endif %}{% if dod %} · {{ dod }}{% endif %}</div></div>
     <div class="headright">
-      <div class="seal">✔ {{ ui.approved }}{% if info.reviewer %}<div class="who-ok">{{ info.reviewer }} · {{ info.time[:10] }}</div>{% endif %}</div>
+      <div class="seal">✔ {{ ui.approved }}{% if info.time %}<div class="who-ok">{{ info.time[:10] }}</div>{% endif %}</div>
       {% if mode == 'staff' and share and share.qr %}<div class="qr">{{ share.qr|safe }}<div class="qrcap">{{ ui.qr_caption }}</div></div>{% endif %}
     </div>
   </header>
@@ -113,30 +121,37 @@
 <aside class="sidecards no-print" lang="en">
 {% if audio %}
 <section class="card audiocard">
-  <h2>Hindi audio for the family</h2>
-  {% if audio.message %}<p class="banner {{ 'ok' if audio.message.startswith('Audio') else 'warn' }}" role="status">{{ '✔' if audio.message.startswith('Audio') else '⚠' }} {{ audio.message }}</p>{% endif %}
-  {% if audio.problems %}
-    <p class="banner err">✖ The audio cannot be made for this plan: the spoken numbers would not match the sheet. Nothing is sent.</p>
-  {% elif audio.engine %}
-    <audio controls preload="none" src="/audio/{{ sid }}"></audio>
-    <a class="btn" href="/audio/{{ sid }}?download=1">Download the audio (to send to the family's phone)</a>
-    <p class="muted small">{{ 'Voice: George (ElevenLabs).' if audio.engine == 'cloud' else 'Voice: offline (Piper).' }} Made from this approved plan's checked speech text only. If the plan changes (an edit, a Hindi correction), this audio is no longer used: it must be made again.</p>
-  {% elif audio.cloud or audio.offline %}
+  <h2>Audio for the family (Hindi + English)</h2>
+  {% if audio.message %}<p class="banner {{ 'ok' if audio.message.startswith(('Audio', 'Hindi audio')) else 'warn' }}" role="status">{{ '✔' if audio.message.startswith(('Audio', 'Hindi audio')) else '⚠' }} {{ audio.message }}</p>{% endif %}
+  {% for row in audio.rows %}
+    <div class="audiorow"><b>{{ 'हिंदी (Hindi)' if row.lang == 'hi' else 'English' }}</b>
+    {% if row.problems %}<p class="banner err">✖ This audio cannot be made: the speech check failed. Nothing is sent.</p>
+    {% elif row.engine %}
+      <audio controls preload="none" src="/audio/{{ sid }}?lang={{ row.lang }}"></audio>
+      <a class="btn sec" href="/audio/{{ sid }}?lang={{ row.lang }}&download=1">Download</a>
+      <span class="muted small">{{ 'Voice: George (ElevenLabs).' if row.engine == 'cloud' else 'Voice: offline (Piper). The family link plays ElevenLabs only.' }}</span>
+    {% else %}<span class="muted small">Not made yet.</span>{% endif %}
+    </div>
+  {% endfor %}
+  <p class="muted small">Made from this approved plan's checked speech text only; if the plan changes, it must be made again. The family link (QR) plays the ElevenLabs voice only, after the family types the patient's year of birth.</p>
+  {% if not audio.problems and not audio.all_made and (audio.cloud or audio.offline) %}
+    {% if audio.year_known %}
     <form method="post" action="/sheet/{{ sid }}/audio" id="audioform" data-busy="audioworking">
-      <p class="muted small">The audio says this sheet in Hindi: danger signs, medicines, stops, visits and advice. Every number is spoken as a word and checked against the sheet. The patient's name, age, hospital and ids are not in it.</p>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <p class="muted small">The audio says the sheet: danger signs, medicines, stops, visits and advice. The patient's name, age, hospital and ids are not in it.</p>
       {% if audio.cloud %}
       <label class="consent"><input type="checkbox" name="consent" value="yes"> I agree that the plan's medical text (no name, no ids) is sent to ElevenLabs, a company outside the hospital, to make the voice.</label>
       {% endif %}
-      <label class="lbl">Reviewer's name: <input class="inp" name="reviewer" required autocomplete="off"></label>
-      {% if audio.pin_needed %}<label class="lbl">PIN:</label><div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" required aria-label="PIN"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>{% endif %}
-      {% if audio.cloud %}<button type="submit" name="engine" value="cloud">Make the audio (George, ElevenLabs)</button>{% endif %}
-      {% if audio.offline %}<button type="submit" name="engine" value="offline" class="sec">Make it offline (no internet needed)</button>{% endif %}
-      <p id="audioworking" class="banner info" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Making the audio: this takes up to a minute.</p>
+      <label class="lbl">PIN: the patient's year of birth (4 digits)</label><div class="pinwrap"><input type="password" class="inp" name="year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required aria-label="Patient's year of birth"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>
+      {% if audio.cloud %}<button type="submit" name="engine" value="cloud">Make Hindi + English audio (George, ElevenLabs)</button>{% endif %}
+      {% if audio.offline %}<button type="submit" name="engine" value="offline" class="sec">Make Hindi audio offline (no internet; not on the family link)</button>{% endif %}
+      <p id="audioworking" class="banner info" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Making the audio: this takes up to a minute per language.</p>
     </form>
-  {% else %}
+    {% else %}<p class="banner warn">⚠ The summary gives no age or no date, so there is no year-of-birth PIN: the audio cannot be made for this plan.</p>{% endif %}
+  {% elif not audio.cloud and not audio.offline %}
     <p class="muted">No voice is set up. Add an ElevenLabs key to <code>.env</code> (see <code>FULL_CODE/.env.example</code>) or install the offline voice (<code>python FULL_CODE/scripts/get_voice_model.py</code>).</p>
   {% endif %}
-  {% if not audio.problems %}<details><summary>What the audio says</summary><pre class="speech" lang="hi">{{ audio.text }}</pre></details>{% endif %}
+  {% for row in audio.rows %}{% if not row.problems %}<details><summary>What the {{ 'Hindi' if row.lang == 'hi' else 'English' }} audio says</summary><pre class="speech" lang="{{ row.lang }}">{{ row.text }}</pre></details>{% endif %}{% endfor %}
 </section>
 {% endif %}
 
@@ -154,8 +169,7 @@
     <input type="hidden" name="lang" value="{{ lang }}">
     <label class="lbl">Family code (optional): 4 digits, a PIN you choose or the patient's year of birth
       <input class="inp" name="code" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="e.g. 1958"></label>
-    <label class="lbl">Reviewer's name: <input class="inp" name="reviewer" required autocomplete="off"></label>
-    {% if share.pin_needed %}<label class="lbl">PIN:</label><div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" required aria-label="PIN"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>{% endif %}
+    {% if share.pin_needed %}<label class="lbl">Your PIN:</label><div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" required aria-label="PIN"><button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>{% endif %}
     {% if share.token %}
       <button type="submit" name="action" value="code">Turn the code on / change it</button>
       {% if share.code_on %}<button type="submit" name="action" value="nocode" class="sec">Turn the code off</button>{% endif %}
@@ -165,8 +179,8 @@
     {% endif %}
   </form>
   <p class="muted small">{{ share.base_note }}</p>
-  <a class="btn sec" href="/sheet/{{ sid }}/offline?lang={{ lang }}">Download offline copy (one HTML file{{ ', with the Hindi audio' if lang == 'hi' and audio and audio.engine else '' }})</a>
-  <p class="muted small">For when there is no Wi-Fi: one file with the sheet, the font{{ ' and the audio' if lang == 'hi' else '' }} inside. Send it to the family's phone; it opens in any browser without internet.</p>
+  <a class="btn sec" href="/sheet/{{ sid }}/offline?lang={{ lang }}">Download offline copy (one HTML file{{ ', with the audio' if audio and audio.rows|selectattr('lang', 'equalto', lang)|selectattr('engine')|list else '' }})</a>
+  <p class="muted small">For when there is no Wi-Fi: one file with the sheet, the font and the audio (when made) inside. Send it to the family's phone; it opens in any browser without internet.</p>
 </section>
 </aside>
 {% endif %}

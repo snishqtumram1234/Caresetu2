@@ -1,13 +1,13 @@
-"""Reviewer list with PINs: who may approve a plan, save Hindi or edit a summary in the web app.
+"""Reviewer PINs: who may sign in, approve a plan, save Hindi, edit a summary or make a family link.
 
-The list lives in outputs/reviewers.json (git-ignored; never in the zip). Each PIN is kept only as a salted
-PBKDF2-SHA256 hash. Add reviewers with:
+PIN only: no names are stored or shown anywhere. The list lives in outputs/reviewers.json (git-ignored;
+never in the zip). Each PIN is kept only as a salted PBKDF2-SHA256 hash under a random reviewer id
+("R-3f9a1c"), which is what approvals and logs record. Add reviewers with:
 
-    python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"
+    python FULL_CODE/scripts/add_reviewer.py --add        (asks for the PIN twice)
 
-With no list (a fresh clone), the app runs in demo mode: any typed name is accepted, and every page says that
-names are not checked. This is a demo safeguard, not hospital sign-in: there are no sessions or accounts, and
-anyone with access to this computer's files can change the list.
+With no list (a fresh clone), the app runs in demo mode on this computer only: no sign-in, no PIN checked,
+and every page says so. This is a demo safeguard, not hospital sign-in.
 """
 
 from __future__ import annotations
@@ -23,14 +23,11 @@ from caresetu import config
 
 REVIEWERS_PATH = config.OUTPUTS_DIR / "reviewers.json"
 ITERATIONS = 200_000
-MAX_FAILS = 5  # wrong PINs in a row before a name is locked
+MAX_FAILS = 5  # wrong PINs in a row (per browser address) before PIN entry is locked
+MAX_FAILS_ALL = 30  # wrong PINs from all addresses together before every PIN entry is locked (guessing)
 LOCK_SECONDS = 300
 PIN_RE = re.compile(r"^\d{4,8}$")
-_FAILS: dict[str, list[float]] = {}  # name key -> times of recent wrong PINs (this process only)
-
-
-def _key(name: str) -> str:
-    return " ".join(name.lower().split())
+_FAILS: dict[str, list[float]] = {}  # who (client address) -> times of recent wrong PINs (this process only)
 
 
 def _hash(pin: str, salt: bytes, iterations: int = ITERATIONS) -> str:
@@ -45,74 +42,97 @@ def load() -> dict[str, dict]:
     return data if isinstance(data, dict) else {}
 
 
-def enabled() -> bool:
-    """True when a reviewer list exists: names and PINs are then checked."""
-    return bool(load())
-
-
-def add(name: str, pin: str) -> None:
-    name = " ".join(name.split())
-    if not name:
-        raise ValueError("the name is empty")
-    if not PIN_RE.match(pin):
-        raise ValueError("the PIN must be 4 to 8 digits")
-    data = load()
-    salt = os.urandom(16)
-    data[_key(name)] = {"name": name, "salt": salt.hex(), "iterations": ITERATIONS, "hash": _hash(pin, salt)}
+def _save(data: dict[str, dict]) -> None:
+    clean = {rid: {k: v for k, v in rec.items() if k != "name"} for rid, rec in data.items()}
     REVIEWERS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REVIEWERS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    REVIEWERS_PATH.write_text(json.dumps(clean, indent=1), encoding="utf-8")
 
 
-def from_env(value: str | None = None) -> int:
-    """Reviewers from the CARESETU_REVIEWERS secret ("Dr. Rao=2580; Dr. Meena=7391"), for a server
-    with no shell (Render). Each entry is added (PIN hashed) unless already listed with the same PIN.
-    Returns how many were added or changed; an entry that is not "name=PIN" (4-8 digits) is skipped.
-    PINs are never printed."""
-    value = os.environ.get("CARESETU_REVIEWERS", "") if value is None else value
-    changed = 0
-    for entry in value.split(";"):
-        name, sep, pin = entry.partition("=")
-        name, pin = " ".join(name.split()), pin.strip()
-        if not sep or not name or not PIN_RE.match(pin):
-            continue
-        if _key(name) in load() and check(name, pin)[0] is not None:
-            continue
-        add(name, pin)
-        changed += 1
-    return changed
-
-
-def remove(name: str) -> bool:
+def forget_names() -> bool:
+    """Lists made before v2.26 kept each reviewer's name: give every entry a random id and drop the name.
+    The PIN hashes are kept, so every PIN still works. -> True if the file was changed."""
     data = load()
-    if data.pop(_key(name), None) is None:
+    if not any("name" in rec or not rid.startswith("R-") for rid, rec in data.items()):
         return False
-    REVIEWERS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    _save({(rid if rid.startswith("R-") else _new_id(data)): rec for rid, rec in data.items()})
     return True
 
 
-def check(name: str, pin: str) -> tuple[str | None, str]:
-    """-> (the reviewer's name as listed, "") if allowed, else (None, why): name | unknown | pin | locked.
+def _new_id(data: dict) -> str:
+    while True:
+        rid = "R-" + os.urandom(3).hex()
+        if rid not in data:
+            return rid
 
-    Demo mode (no list): any non-empty name is allowed, as typed."""
-    name = " ".join(name.split())
-    if not name:
-        return None, "name"
+
+def enabled() -> bool:
+    """True when a reviewer list exists: sign-in and PINs are then checked."""
+    return bool(load())
+
+
+def _match(pin: str, data: dict[str, dict]) -> str | None:
+    for rid, rec in data.items():
+        got = _hash(pin, bytes.fromhex(rec["salt"]), int(rec.get("iterations", ITERATIONS)))
+        if hmac.compare_digest(rec["hash"], got):
+            return rid
+    return None
+
+
+def add(pin: str) -> str:
+    """Add a reviewer PIN -> its new reviewer id. Two reviewers never share a PIN."""
+    if not PIN_RE.match(pin):
+        raise ValueError("the PIN must be 4 to 8 digits")
+    data = load()
+    if _match(pin, data):
+        raise ValueError("this PIN is already on the list")
+    salt = os.urandom(16)
+    rid = _new_id(data)
+    data[rid] = {"salt": salt.hex(), "iterations": ITERATIONS, "hash": _hash(pin, salt)}
+    _save(data)
+    return rid
+
+
+def from_env(value: str | None = None) -> int:
+    """Reviewer PINs from the CARESETU_REVIEWERS secret, for a server with no shell (Render):
+    "2580; 7391" (older "Name=2580" entries work too: the name is ignored). A PIN already on the list is
+    skipped. -> how many were added. PINs are never printed."""
+    value = os.environ.get("CARESETU_REVIEWERS", "") if value is None else value
+    added = 0
+    for entry in value.split(";"):
+        pin = entry.rpartition("=")[2].strip()
+        if not PIN_RE.match(pin) or _match(pin, load()):
+            continue
+        add(pin)
+        added += 1
+    return added
+
+
+def remove(pin: str) -> bool:
+    data = load()
+    rid = _match(pin, data)
+    if rid is None:
+        return False
+    data.pop(rid)
+    _save(data)
+    return True
+
+
+def check(pin: str, who: str = "") -> tuple[str | None, str]:
+    """-> (reviewer id, "") if the PIN is on the list, else (None, why): pin | locked.
+    `who` (the browser's address) is what a lockout applies to. Demo mode (no list): ("demo", "")."""
     data = load()
     if not data:
-        return name, ""
-    rec = data.get(_key(name))
-    if rec is None:
-        return None, "unknown"
-    k = _key(name)
+        return "demo", ""
     now = time.time()
-    recent = [t for t in _FAILS.get(k, []) if now - t < LOCK_SECONDS]
-    _FAILS[k] = recent
-    if len(recent) >= MAX_FAILS:
+    recent = [t for t in _FAILS.get(who, []) if now - t < LOCK_SECONDS]
+    everyone = [t for t in _FAILS.get("*", []) if now - t < LOCK_SECONDS]
+    _FAILS[who], _FAILS["*"] = recent, everyone
+    if len(recent) >= MAX_FAILS or len(everyone) >= MAX_FAILS_ALL:
         return None, "locked"
-    want = rec["hash"]
-    got = _hash(pin, bytes.fromhex(rec["salt"]), int(rec.get("iterations", ITERATIONS)))
-    if not hmac.compare_digest(want, got):
+    rid = _match(str(pin).strip(), data) if PIN_RE.match(str(pin).strip()) else None
+    if rid is None:
         recent.append(now)
+        everyone.append(now)
         return None, "pin"
-    _FAILS.pop(k, None)
-    return rec["name"], ""
+    _FAILS.pop(who, None)
+    return rid, ""

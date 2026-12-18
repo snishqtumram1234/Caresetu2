@@ -1,6 +1,8 @@
-"""Hindi audio of an approved plan: ElevenLabs (cloud, chosen in our listening test) or Piper (offline).
+"""Audio of an approved plan, Hindi and English: ElevenLabs (cloud, chosen in our listening test) or Piper
+(offline, Hindi only).
 
-- Speaks caresetu.speech_hi.build(): the approved Hindi sheet with every number as words, no name or ids.
+- Hindi speaks caresetu.speech_hi.build(): the approved Hindi sheet, every number as words, no name or ids.
+- English speaks caresetu.speech_en.build(): the approved English sheet, no name or ids (ElevenLabs only).
 - Cloud: only after the reviewer ticks consent. Settings come from the environment or the repository's .env
   (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, ELEVENLABS_MODEL). The key is never logged or shown.
 - Offline: Piper with a Hindi voice in models/voices/ (scripts/get_voice_model.py). Used when there is no key,
@@ -98,13 +100,13 @@ def _parts(text: str) -> list[str]:
     return out + ([cur] if cur else [])
 
 
-def _eleven(text: str) -> bytes:
+def _eleven(text: str, lang: str = "hi") -> bytes:
     s = settings()
     if not s["key"]:
         raise AudioError("No ElevenLabs key is set (ELEVENLABS_API_KEY in the environment or .env).")
     audio = b""
     for part in _parts(text):
-        body = json.dumps({"text": part, "model_id": s["model"], "language_code": "hi"}).encode("utf-8")
+        body = json.dumps({"text": part, "model_id": s["model"], "language_code": lang}).encode("utf-8")
         req = urllib.request.Request(
             ELEVEN_URL.format(voice=s["voice"]),
             data=body,
@@ -132,9 +134,12 @@ def _piper(text: str, out: Path) -> None:
         voice.synthesize_wav(text, w)
 
 
-def make(text: str, engine: str) -> tuple[Path, str, str | None]:
-    """Make (or reuse) the audio. -> (file, engine used, note). Cloud falls back to offline when it fails
-    and the offline voice is installed; the note then says why."""
+def make(text: str, engine: str, lang: str = "hi") -> tuple[Path, str, str | None]:
+    """Make (or reuse) the audio. -> (file, engine used, note). Hindi: cloud falls back to offline when it
+    fails and the offline voice is installed; the note then says why. English: cloud only (the offline voice
+    speaks Hindi only)."""
+    if lang != "hi" and engine != "cloud":
+        raise AudioError("English audio is made with ElevenLabs only.")
     found = existing(text)
     if found:
         return found[0], found[1], None
@@ -142,14 +147,14 @@ def make(text: str, engine: str) -> tuple[Path, str, str | None]:
     note = None
     if engine == "cloud":
         try:
-            audio = _eleven(text)
+            audio = _eleven(text, lang)
             out = path_for(text, "cloud")
             tmp = out.with_suffix(".part")
             tmp.write_bytes(audio)
             tmp.replace(out)
             return out, "cloud", None
         except AudioError as e:
-            if not offline_ready():
+            if lang != "hi" or not offline_ready():
                 raise
             note = f"{e} Made with the offline voice instead."
     out = path_for(text, "offline")

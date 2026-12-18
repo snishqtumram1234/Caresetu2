@@ -168,17 +168,27 @@ python -m uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000.
 
-**Reviewers.** Set up who may approve before a demo (each PIN is 4 to 8 digits; it is asked twice and never
+**Reviewer PINs (PIN only, no names).** Set up the PINs before a demo (4 to 8 digits; asked twice, never
 shown):
 ```
-python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"
+python FULL_CODE/scripts/add_reviewer.py --add
 python FULL_CODE/scripts/add_reviewer.py --list
 ```
-- The list is kept in `outputs/reviewers.json`, which is not in git. Each PIN is stored only as a salted
-  PBKDF2-SHA256 hash.
-- Approving, saving Hindi and editing the source then need a listed name and its PIN. 5 wrong PINs in a row
-  lock that name for 5 minutes.
-- Without a list (a fresh clone), the app runs in demo mode: any name is accepted, and the review page says so.
+- The list is kept in `outputs/reviewers.json`, which is not in git: a random id per PIN (`R-3f9a1c`) and the
+  PIN as a salted PBKDF2-SHA256 hash. No name is asked, stored, shown or logged anywhere.
+- With a list, every staff page needs a sign-in with a PIN (`/login`, 12 hours). Approving, saving Hindi,
+  editing the source and making a family link need the PIN again. 5 wrong PINs from one browser lock PIN
+  entry for 5 minutes; 30 wrong PINs from all browsers together lock it for everyone (guessing).
+- Without a list (a fresh clone), the app runs in demo mode on this computer only, with no PIN; the review page
+  says so.
+
+**Audio PIN: the patient's year of birth.** The Hindi and English audio (ElevenLabs, voice George) is made only
+after typing the patient's year of birth, and the family link (QR) plays it only after the family types it too.
+A summary gives the age, not the year of birth, so the year is worked out from the summary itself: admission
+year minus age (the discharge year when there is no admission date). The birthday is not in the summary, so
+both possible years are accepted (age 49 in 2026: 1976 or 1977). All 2,000 pack summaries have an age and a
+date. A summary with no age or no date has no audio PIN: its audio cannot be made, and the page says why.
+The family link never uses the phone's own voice: only the ElevenLabs file made from the approved plan.
 
 **Demo.** `FULL_CODE/docs/DEMO_SCRIPT.md` is a 5-minute script, rehearsed in the app. Before each run, stop
 the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approvals and reviewer Hindi to
@@ -189,11 +199,11 @@ the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approva
    why. If the offline translator made any Hindi line, a box lists each one next to its English, in an edit
    box: a wrong line is corrected there. A Hindi line still in English can be translated by the reviewer once.
    Both kinds are checked (Hindi script; every number as in the English), and a correction is used instead of
-   the machine Hindi from then on. It is saved with their name in
+   the machine Hindi from then on. It is saved (with the PIN's random id, never a name) in
    `outputs/hindi_memory.json` (Hindi script only; every number must match the English) and reused for later
    summaries. The reviewer can also correct the source text and run the engine again; this is logged and the
    new plan is reviewed again.
-3. **Approve.** Tick every flagged item and the final check box, and type the reviewer's name and PIN.
+3. **Approve.** Tick every flagged item and the final check box, and type the reviewer PIN.
    Approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text. Every approval,
    edit, Hindi correction and refused PIN is appended to `outputs/approvals_log.jsonl`; a PIN is never
    written there. A change to the Hindi withdraws the approval: the plan must be approved again.
@@ -354,7 +364,7 @@ frequency, duration and date is read by the rules in `FULL_CODE/caresetu/`.
 
 ## Deploy
 
-On Render with Docker: see `FULL_CODE/docs/DEPLOY.md` (staff password, reviewer PINs from a secret, QR on
+On Render with Docker: see `FULL_CODE/docs/DEPLOY.md` (PIN sign-in, reviewer PINs from a secret, QR on
 the Render address).
 
 ## Licences

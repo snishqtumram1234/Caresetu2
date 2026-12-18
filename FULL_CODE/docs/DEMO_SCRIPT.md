@@ -10,12 +10,12 @@ All patients are synthetic.
 
 ## Before the day (once)
 
-1. Add the reviewer who will click Approve (a 4 to 8 digit PIN, asked twice, never shown):
+1. Add the reviewer PIN (4 to 8 digits, asked twice, never shown; no name):
    ```
-   python FULL_CODE/scripts/add_reviewer.py --name "Dr. A. Sharma"
+   python FULL_CODE/scripts/add_reviewer.py --add
    ```
-   Without a list, the app runs in demo mode and accepts any name. The PIN part of the demo then cannot be
-   shown.
+   Without a PIN, the app runs in demo mode with no sign-in. The PIN part of the demo then cannot be shown.
+   The audio PIN is the patient's year of birth (admission year minus age; either of the two possible years).
 2. Check the translator is installed: the home page says "Offline translator: ready". If it says "not
    installed", see README "Get the offline translator". Without it, part 3 shows English lines in the Hindi
    plan instead of machine lines.
@@ -112,7 +112,7 @@ rehearsal (the page says it can take up to 30); after a rehearsal it is about 2 
     numbers as the English". Change 5 to 4 and save again: accepted, and that item leaves the list.
 - **What happens on Save:**
   - The approval is withdrawn: the Hindi changed, so the plan must be approved again.
-  - The correction is saved with the reviewer's name and the machine line it replaced, and used for every
+  - The correction is saved with the machine line it replaced (and the PIN's random id), and used for every
     later summary.
 - Tick the 2 items left and the final box, then approve. Open "Fridge sheet (Hindi)":
   - the danger box now starts "खतरे के लक्षण";

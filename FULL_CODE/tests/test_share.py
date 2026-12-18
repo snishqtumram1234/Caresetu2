@@ -1,5 +1,6 @@
 """Family link + QR on the fridge sheet: random token, approved plans only, optional 4-digit code, no preview
-for chat robots, staff pages closed to other devices, offline copy with the audio inside."""
+for chat robots, staff pages closed to other devices or behind the PIN sign-in, the ElevenLabs voice only
+after the patient's year of birth, offline copy with the audio inside."""
 
 from __future__ import annotations
 
@@ -14,7 +15,17 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import audio, main, reviewers, share  # noqa: E402
 from caresetu import config  # noqa: E402
 
-TEXT = (config.FULL_CODE / "docs" / "demo_new_summary.txt").read_text(encoding="utf-8")
+# the demo summary with a standard header, so that the engine reads the age (42) and the admission year (2026)
+TEXT = (
+    (config.FULL_CODE / "docs" / "demo_new_summary.txt")
+    .read_text(encoding="utf-8")
+    .replace(
+        "DOA 08.06.2026  DOD 12.06.2026",
+        "Name       : Sunita Rao                     Age/Sex  : 42 Y / F\n"
+        "DOA        : 08/06/2026                     DOD      : 12/06/2026",
+    )
+)
+YEAR = "1984"  # year of birth: 2026 - 42 (1983 is right too)
 MP3 = b"ID3" + b"\x00" * 4000
 
 
@@ -37,13 +48,13 @@ def approved_sid(client) -> str:
     r = client.post("/paste", data={"text": TEXT}, follow_redirects=False)
     sid = r.headers["location"].rsplit("/", 1)[1]
     keys = {it.key: "on" for it in main.views.review_items(main._result(sid))}
-    client.post(f"/review/{sid}/approve", data={**keys, "plan": "on", "reviewer": "Dr. T"})
+    client.post(f"/review/{sid}/approve", data={**keys, "plan": "on"})
     assert main.is_approved(sid)
     return sid
 
 
 def act(client, sid, action, **form):
-    data = {"reviewer": "Dr. T", "action": action, "lang": "hi", **form}
+    data = {"action": action, "lang": "hi", **form}
     return client.post(f"/sheet/{sid}/share", data=data, follow_redirects=False)
 
 
@@ -51,14 +62,15 @@ def token_of(sid) -> str:
     return share.for_summary(sid, main._sha(main._text(sid)))[0]
 
 
-def test_link_needs_an_approved_plan_and_a_reviewer(client):
+def test_link_needs_an_approved_plan_and_the_reviewer_pin(client):
     r = client.post("/paste", data={"text": TEXT}, follow_redirects=False)
     sid = r.headers["location"].rsplit("/", 1)[1]
     assert act(client, sid, "create").headers["location"].endswith("share=not-approved")
     sid = approved_sid(client)
-    assert act(client, sid, "create", reviewer=" ").headers["location"].endswith("share=name")
-    reviewers.add("Dr. T", "2580")
+    reviewers.add("2580")
+    client.post("/login", data={"pin": "2580"})
     assert act(client, sid, "create", pin="1111").headers["location"].endswith("share=reviewer-pin")
+    assert act(client, sid, "create", pin="").headers["location"].endswith("share=reviewer-pin")
     assert share.for_summary(sid, main._sha(main._text(sid))) is None
 
 
@@ -183,9 +195,59 @@ def test_offline_copy_has_everything_inside_with_the_audio(client):
     assert '<link rel="stylesheet"' not in html and 'src="/static' not in html and 'href="/' not in html
     assert "Cefuroxime" in html and 'name="robots" content="noindex' in html
     act(client, sid, "create")
-    fam = client.get(f"/f/{token_of(sid)}").text
-    assert f"/f/{token_of(sid)}/audio" in fam  # the family hears the same audio
-    assert client.get(f"/f/{token_of(sid)}/audio").content == MP3
+    token = token_of(sid)
+    fam = client.get(f"/f/{token}").text
+    assert 'name="year"' in fam and f"/f/{token}/audio" not in fam  # the year of birth first
+    assert client.get(f"/f/{token}/audio").status_code == 404
+    assert "data:audio" not in client.get(f"/f/{token}/offline").text  # no audio in the copy either
+    client.post(f"/f/{token}/listen", data={"year": YEAR, "lang": "hi"})
+    fam = client.get(f"/f/{token}").text
+    assert f"/f/{token}/audio?lang=hi" in fam  # the family hears the same audio
+    assert client.get(f"/f/{token}/audio?lang=hi").content == MP3
+    assert "data:audio/mpeg;base64," in client.get(f"/f/{token}/offline").text
+
+
+def test_the_family_link_plays_the_elevenlabs_voice_only_after_the_year_of_birth(client):
+    sid = approved_sid(client)
+    act(client, sid, "create")
+    token = token_of(sid)
+    res = main._result(sid)
+    for lang in ("hi", "en"):
+        page = client.get(f"/f/{token}?lang={lang}").text
+        assert 'id="speak"' not in page and "speechSynthesis.speak" not in page.split("speakBtn")[0]
+        assert 'name="year"' not in page  # no voice made yet: no box to type into
+    offline = audio.path_for(main._speech(res, "hi")[0], "offline")  # an offline (Piper) file is not played
+    offline.parent.mkdir(parents=True, exist_ok=True)
+    offline.write_bytes(b"RIFF" + b"\x00" * 4000)
+    assert 'name="year"' not in client.get(f"/f/{token}?lang=hi").text
+    for lang in ("hi", "en"):
+        audio.path_for(main._speech(res, lang)[0], "cloud").write_bytes(MP3)
+    page = client.get(f"/f/{token}?lang=en").text
+    assert 'name="year"' in page and "year of birth" in page
+    r = client.post(f"/f/{token}/listen", data={"year": "1990", "lang": "en"}, follow_redirects=True)
+    assert (
+        "यह मरीज़ के जन्म का साल नहीं है" in r.text and client.get(f"/f/{token}/audio?lang=en").status_code == 404
+    )
+    client.post(f"/f/{token}/listen", data={"year": "1983", "lang": "en"})  # either possible year works
+    page = client.get(f"/f/{token}?lang=en").text
+    assert f'src="/f/{token}/audio?lang=en"' in page and 'name="year"' not in page
+    assert client.get(f"/f/{token}/audio?lang=en").content == MP3
+    assert client.get(f"/f/{token}/audio?lang=hi").content == MP3
+    other = TestClient(main.app)  # another phone with the same link must type the year itself
+    assert other.get(f"/f/{token}/audio?lang=en").status_code == 404
+
+
+def test_five_wrong_years_lock_the_family_audio(client):
+    sid = approved_sid(client)
+    act(client, sid, "create")
+    token = token_of(sid)
+    audio.AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    for lang in ("hi", "en"):
+        audio.path_for(main._speech(main._result(sid), lang)[0], "cloud").write_bytes(MP3)
+    for _ in range(5):
+        client.post(f"/f/{token}/listen", data={"year": "1900", "lang": "hi"})
+    r = client.post(f"/f/{token}/listen", data={"year": YEAR, "lang": "hi"}, follow_redirects=True)
+    assert "wait 5 minutes" in r.text and client.get(f"/f/{token}/audio?lang=hi").status_code == 404
 
 
 def test_listen_reads_the_checked_speech_text_not_the_display_text(client):
@@ -225,32 +287,55 @@ def test_a_tunnel_or_proxy_is_never_this_computer(client):
         assert r.status_code == 403, header
 
 
-def test_hosted_server_staff_pages_need_the_staff_password(client, monkeypatch):
+def test_hosted_server_staff_pages_need_the_pin_sign_in(client, monkeypatch):
     sid = approved_sid(client)
     act(client, sid, "create")
     token = token_of(sid)
-    monkeypatch.setenv("CARESETU_STAFF_PASSWORD", "river-lamp-42")
+    reviewers.from_env("2580")  # the CARESETU_REVIEWERS secret on Render
     visitor = TestClient(main.app, client=("203.0.113.9", 50000))
+    xff = {"X-Forwarded-For": "203.0.113.9"}
+    for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples", f"/audio/{sid}"):
+        r = visitor.get(path, headers=xff, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/login"), path
+    visitor.post("/login", data={"pin": "1111"}, headers=xff)
+    assert visitor.get("/", headers=xff, follow_redirects=False).status_code == 303
+    visitor.post("/login", data={"pin": "2580"}, headers=xff)
     for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples"):
-        r = visitor.get(path, headers={"X-Forwarded-For": "203.0.113.9"})
-        assert r.status_code == 401 and "Basic" in r.headers["www-authenticate"], path
-        assert visitor.get(path, auth=("staff", "wrong")).status_code == 401, path
-        assert visitor.get(path, auth=("staff", "river-lamp-42")).status_code == 200, path
+        assert visitor.get(path, headers=xff).status_code == 200, path
     # the family link and the style files need no staff password
     assert visitor.get(f"/f/{token}").status_code == 200
     assert visitor.get("/static/style.css").status_code == 200
 
 
 def test_reviewers_from_the_server_secret(client):
-    assert reviewers.from_env("Dr. Rao=2580; Dr. Meena=7391; bad entry; Dr. X=12") == 2
-    assert reviewers.check("Dr. Rao", "2580")[0] == "Dr. Rao"
-    assert reviewers.check("dr. meena", "7391")[0] == "Dr. Meena"
-    assert reviewers.check("Dr. X", "12")[0] is None  # a PIN must be 4-8 digits
+    assert reviewers.from_env("Dr. Rao=2580; 7391; bad entry; Dr. X=12") == 2  # names are ignored
+    assert reviewers.check("2580")[1] == "" and reviewers.check("7391")[1] == ""
+    assert reviewers.check("12")[0] is None  # a PIN must be 4-8 digits
     text = reviewers.REVIEWERS_PATH.read_text(encoding="utf-8")
-    assert "2580" not in text and "7391" not in text  # only hashes are stored
+    assert "2580" not in text and "7391" not in text and "Rao" not in text  # only hashes, no names
     assert reviewers.from_env("Dr. Rao=2580") == 0  # restart: nothing changes
-    assert reviewers.from_env("Dr. Rao=1111") == 1  # PIN changed in the secret
-    assert reviewers.check("Dr. Rao", "1111")[0] == "Dr. Rao"
+    assert reviewers.from_env("1111") == 1  # a new PIN in the secret
+    assert reviewers.check("1111")[1] == ""
+
+
+def test_guessing_pins_from_many_addresses_is_capped(client):
+    reviewers.add("2580")
+    for i in range(reviewers.MAX_FAILS_ALL):
+        reviewers.check("0000", f"10.0.0.{i}")
+    assert reviewers.check("2580", "10.9.9.9") == (None, "locked")
+
+
+def test_a_faked_forwarded_address_does_not_dodge_the_lock(client):
+    reviewers.from_env("2580")
+    for i in range(reviewers.MAX_FAILS):
+        client.post("/login", data={"pin": "0000"}, headers={"X-Forwarded-For": f"1.1.1.{i}, 203.0.113.9"})
+    r = client.post(
+        "/login",
+        data={"pin": "2580"},
+        headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.9"},
+        follow_redirects=False,
+    )
+    assert "msg=locked" in r.headers["location"]
 
 
 def test_render_address_is_used_for_the_qr(monkeypatch):
@@ -269,7 +354,7 @@ def test_the_english_sheet_qr_opens_the_english_family_view(client):
     assert f"/f/{token}?lang=en" not in hi and f"/f/{token}" in hi
     family_en = client.get(f"/f/{token}?lang=en").text
     assert '<article class="sheet" lang="en"' in family_en
-    assert 'id="speak"' in family_en  # English Listen button on the family phone
+    assert 'id="speak"' not in family_en  # the family link plays the ElevenLabs voice only
 
 
 def test_listen_speaks_inside_the_tap(client):

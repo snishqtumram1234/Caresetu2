@@ -96,7 +96,9 @@ UI = {
         "open": "Open",
         "link_gone": "This link no longer works. Ask the hospital for a new sheet.",
         "save_copy": "Save on this phone (opens without internet)",
-        "audio_title": "Listen in Hindi",
+        "audio_title": "Listen (voice)",
+        "year_pin": "Type the patient's year of birth to listen (e.g. 1958): ",
+        "year_go": "Listen",
     },
     "hi": {
         "title": "मेरी दवाइयाँ - फ़्रिज पर लगाने वाली शीट",
@@ -141,7 +143,9 @@ UI = {
         "open": "खोलें",
         "link_gone": "यह लिंक अब काम नहीं करता। अस्पताल से नई शीट माँगें।",
         "save_copy": "इस फ़ोन में सेव करें (बिना इंटरनेट के खुलेगी)",
-        "audio_title": "हिंदी में सुनें",
+        "audio_title": "सुनें (आवाज़)",
+        "year_pin": "सुनने के लिए मरीज़ के जन्म का साल लिखें (जैसे 1958): ",
+        "year_go": "सुनें",
     },
 }
 

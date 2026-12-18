@@ -18,6 +18,9 @@ def _no_real_reviewer_list(monkeypatch, tmp_path):
         return
     monkeypatch.setattr(reviewers, "REVIEWERS_PATH", tmp_path / "reviewers.json")
     reviewers._FAILS.clear()
+    from app import birthyear
+
+    birthyear._FAILS.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +35,7 @@ def _no_real_audio(monkeypatch, tmp_path):
     monkeypatch.setattr(audio, "AUDIO_DIR", tmp_path / "audio")
     monkeypatch.setattr(audio, "VOICE_DIR", tmp_path / "voices")
 
-    def no_network(text):
+    def no_network(text, lang="hi"):
         raise AssertionError("a test tried to call ElevenLabs")
 
     monkeypatch.setattr(audio, "_eleven", no_network)

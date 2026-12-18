@@ -1,5 +1,27 @@
 # STATUS — read this first
 
+## v2.26 (2026-12-18): PIN only; year-of-birth audio PIN; Hindi + English ElevenLabs; column lines
+
+- **PIN only, no names.** Staff sign in with a reviewer PIN (`/login`); approve, save Hindi, edit and family
+  link need the PIN again. `outputs/reviewers.json` holds a random id and a PBKDF2 hash per PIN, nothing else.
+  Lock: 5 wrong PINs per browser, or 30 from all browsers, for 5 minutes. The Render staff password is gone
+  (`CARESETU_REVIEWERS` = "2580; 7391"; older "Name=PIN" values still work, names ignored). Names already
+  saved in approvals and family links were replaced by `R-before-pin-only`; the append-only audit log
+  `outputs/approvals_log.jsonl` was not rewritten (older lines still hold the names typed then).
+- **Audio PIN = the patient's year of birth** (`app/birthyear.py`): admission year (else discharge year)
+  minus age; both possible years are accepted because the birthday is not in the summary. Measured: all
+  2,000 pack summaries have an age and a date (2,000 of 2,000 have an audio PIN). The 3 sample rewrites:
+  1976/1977, 1971/1972, 1966/1967. The free-form demo note (`docs/demo_new_summary.txt`) has no age the
+  engine reads, so its audio is refused with a message, never guessed.
+- **Hindi + English audio** (ElevenLabs, voice George): `caresetu/speech_en.py` builds the English speech
+  from the approved English sheet (no name, age, hospital or ids; 0 of 2,000 summaries fail its check).
+  The offline Piper voice makes Hindi only. **The family link plays only the ElevenLabs file**, after the
+  family types the year of birth; the phone's own voice is not used there.
+- **Column lines**: dark 2 px lines around Morning / Afternoon / Night on the fridge sheet, light lines
+  between other columns; stronger lines between days on the week timetable.
+- Checks: `pre_submit.py`: lint PASS; 873 tests pass; 300 test lines identical; dev PRIMARY 1.0000;
+  all 2,000: crashes 0, alarms 0, Hindi failing 0. The scored engine was not changed.
+
 ## v2.24 (2026-12-18): engine on 6,000 rewritten summaries
 
 The engine was run on the 6,000 generated format rewrites of the pack (`outputs/ml/lines.jsonl`); the 600

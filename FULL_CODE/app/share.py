@@ -65,7 +65,8 @@ def for_summary(sid: str, text_sha256: str) -> tuple[str, dict] | None:
 
 
 def create(sid: str, text_sha256: str, reviewer: str, code: str = "") -> str:
-    """A new link for this summary; any older link of the same summary stops working."""
+    """A new link for this summary; any older link of the same summary stops working. `reviewer` is the
+    random id of the reviewer's PIN (no names are kept)."""
     data = _load()
     data["links"] = {t: r for t, r in data["links"].items() if r["sid"] != sid}
     token = secrets.token_urlsafe(16)
@@ -137,6 +138,12 @@ def cookie_value(token: str) -> str:
     rec = data["links"].get(token) or {}
     code_hash = (rec.get("code") or {}).get("hash", "")
     return hmac.new(bytes.fromhex(data["secret"]), (token + code_hash).encode(), "sha256").hexdigest()
+
+
+def audio_cookie_value(token: str) -> str:
+    """Proof that this browser typed the patient's year of birth for this link (the audio PIN)."""
+    secret = bytes.fromhex(_load()["secret"])
+    return hmac.new(secret, (token + "|year-of-birth").encode(), "sha256").hexdigest()
 
 
 def unlocked(token: str, cookie: str | None) -> bool:

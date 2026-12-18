@@ -2,10 +2,9 @@
 {% block title %}Review {{ sid }}{% endblock %}
 {% block stepper %}{% with step = 2, approved = is_approved %}{% include "_stepper.html" %}{% endwith %}{% endblock %}
 {% block content %}
-{% macro who(label="Reviewer's name (required)") -%}
+{% macro who(label="Your PIN") -%}
 <div class="fields">
-  <div><label class="lbl">{{ label }}<input type="text" class="inp" name="reviewer" {% if caller is defined %}{{ caller() }}{% endif %} required autocomplete="off"></label></div>
-  {% if pin_needed %}<div><label class="lbl">PIN</label>
+  {% if pin_needed %}<div><label class="lbl">{{ label }}</label>
     <div class="pinwrap"><input type="password" class="inp" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required aria-label="PIN">
     <button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div></div>{% endif %}
 </div>
@@ -18,9 +17,9 @@
 {% if reading %}<p class="readlevel {{ 'ok' if reading.ok else 'high' }}"><b>Readability score: {{ "%.1f"|format(reading.score) }}</b> (<abbr title="A school-grade estimate of how hard the English plan is to read: lower is easier">Flesch-Kincaid grade</abbr>) · readable by about <b>Class {{ reading['class'] }}</b> · target: Class {{ reading.target }} or below {{ '✔' if reading.ok else '✖ above target' }} <span class="muted">· measured on the English plan</span></p>{% endif %}
 </div>
 
-{% if not pin_needed %}<p class="banner warn">⚠ Demo mode: no reviewer list is set up, so reviewer names are not checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --name "Dr. ..."</code>; names and PINs are then required.</p>{% endif %}
-{% if error.startswith('reviewer-') %}<p class="banner err" role="alert">✖ Not saved. {% if error == 'reviewer-unknown' %}This name is not on the reviewer list.{% elif error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row the name is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: this name is locked for 5 minutes.{% endif %}</p>{% endif %}
-{% if edited_from %}<p class="banner info">ℹ Edited from {{ edited_from[0] }} by {{ edited_from[1] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
+{% if not pin_needed %}<p class="banner warn">⚠ Demo mode: no reviewer PIN is set up, so no PIN is checked. Set one up with <code>python FULL_CODE/scripts/add_reviewer.py --add</code>; sign-in and PINs are then required.</p>{% endif %}
+{% if error.startswith('reviewer-') %}<p class="banner err" role="alert">✖ Not saved. {% if error == 'reviewer-pin' %}Wrong PIN. After 5 wrong PINs in a row, PIN entry is locked for 5 minutes.{% elif error == 'reviewer-locked' %}Too many wrong PINs: PIN entry is locked for 5 minutes.{% endif %}</p>{% endif %}
+{% if edited_from %}<p class="banner info">ℹ Edited from {{ edited_from[0] }}: the plan below was made again from the corrected text and must be reviewed again.</p>{% endif %}
 
 <section class="card {% if is_approved %}ok{% elif items %}warn{% else %}ok{% endif %}" id="approval">
   <h2 class="cardtitle"><span class="ico" aria-hidden="true">{{ '!' if items else '✔' }}</span>{% if items %}{{ items|length }} item(s) need your check{% else %}No engine flags or accounting alarms{% endif %}</h2>
@@ -33,12 +32,11 @@
       <span class="txt">I have compared every medicine, dose, stop and date below with the source summary.</span></label>
     <div class="meter" aria-live="polite"><div class="row"><b data-count></b><span class="muted" id="finalstate"></span></div>
       <div class="track"><div class="fill" id="meterfill"></div></div></div>
-    {% call who() %}value="{{ info.reviewer or '' }}"{% endcall %}
-    {% if error == 'name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the approval.</p>{% endif %}
+    {{ who("Your PIN (to sign the approval)") }}
     <div class="actions">
       <button type="submit">Save approval</button>
       {% if not is_approved %}<span class="muted small">The fridge sheet unlocks after every item above and the final box are ticked.</span>{% endif %}
-      {% if info.reviewer %}<span class="muted small">Last saved by {{ info.reviewer }} at {{ info.time }}</span>{% endif %}
+      {% if info.time %}<span class="muted small">Last saved at {{ info.time }}</span>{% endif %}
     </div>
     {% if is_approved %}
     <div class="approvedbar">
@@ -53,39 +51,37 @@
 
 {% if untranslated %}<section class="card warn soft"><h2>Hindi not known yet ({{ untranslated|length }})</h2>
   <form method="post" action="/review/{{ sid }}/hindi" data-busy="">
-    <p class="muted">The Hindi sheet keeps these lines in English. Type the Hindi once: it is saved with your name and used for every later summary with the same sentence. Keep every number exactly as in the English.</p>
+    <p class="muted">The Hindi sheet keeps these lines in English. Type the Hindi once: it is saved and used for every later summary with the same sentence. Keep every number exactly as in the English.</p>
     {% if error == 'hindi-numbers' %}<p class="banner err" role="alert">✖ Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
     {% if error == 'hindi-script' %}<p class="banner err" role="alert">✖ Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
-    {% if error == 'hindi-name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the Hindi.</p>{% endif %}
     {% for en in untranslated %}
       <div class="hrow"><label class="en" for="hi_{{ loop.index0 }}">{{ en }}</label><input type="hidden" name="en_{{ loop.index0 }}" value="{{ en }}">
         <input type="text" class="inp" id="hi_{{ loop.index0 }}" name="hi_{{ loop.index0 }}" lang="hi" placeholder="हिंदी में लिखें" data-en="{{ en }}">
         <p class="numhint"></p></div>
     {% endfor %}
-    {{ who("Reviewer's name") }}
+    {{ who() }}
     <div class="actions"><button type="submit">Save the Hindi</button></div>
   </form>
 </section>{% endif %}
 
 {% if machine %}<section class="card"><h2>Hindi made by the offline translator ({{ machine|length }})</h2>
   <form method="post" action="/review/{{ sid }}/hindi" data-busy="">
-  <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve. If a line is wrong, correct it in its box: it is saved with your name and used instead of the machine Hindi, for this and every later summary. Lines left as they are stay machine Hindi.</p>
+  <p class="muted">These lines had no ready Hindi. Each one passed every automatic check: same numbers, "not" kept, fixed Hindi for body parts, foods and times, and the Hindi translated back to English says the same thing. Read them before you approve. If a line is wrong, correct it in its box: it is saved and used instead of the machine Hindi, for this and every later summary. Lines left as they are stay machine Hindi.</p>
     {% if error == 'hindi-numbers' %}<p class="banner err" role="alert">✖ Not saved: the Hindi must keep exactly the same numbers as the English.</p>{% endif %}
     {% if error == 'hindi-script' %}<p class="banner err" role="alert">✖ Not saved: type the line in Hindi (Devanagari) script.</p>{% endif %}
-    {% if error == 'hindi-name' %}<p class="banner err" role="alert">✖ Type the reviewer's name to save the Hindi.</p>{% endif %}
     {% for en, hi in machine %}
       <div class="hrow machine"><label class="en" for="hi_m{{ loop.index0 }}">{{ en }}</label> <span class="badge machine">⚙ machine Hindi</span><input type="hidden" name="en_m{{ loop.index0 }}" value="{{ en }}">
         <input type="text" class="inp" id="hi_m{{ loop.index0 }}" name="hi_m{{ loop.index0 }}" lang="hi" value="{{ hi }}" data-en="{{ en }}" style="margin-top:8px">
         <p class="numhint"></p></div>
     {% endfor %}
-    {{ who("Reviewer's name") }}
+    {{ who() }}
     <div class="actions"><button type="submit">Save my corrections</button></div>
   </form>
 </section>{% endif %}
 
 <details class="card"><summary>Correct the source text and run again</summary>
   <form method="post" action="/review/{{ sid }}/edit" data-busy="">
-    <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged with your name, and the new plan needs a new review.</p>
+    <p class="muted">Fix a typo or a heading in the summary itself. The engine reads the corrected text again; nothing is typed into the plan by hand. The edit is logged, and the new plan needs a new review.</p>
     <textarea name="text" rows="16" aria-label="Summary text">{{ text }}</textarea>
     {{ who() }}
     <div class="actions"><button type="submit">Run again on the corrected text</button></div>

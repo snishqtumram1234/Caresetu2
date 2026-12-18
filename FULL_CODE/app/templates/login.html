@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in · CareSetu{% endblock %}
+{% block content %}
+<section class="card gate" lang="en">
+  <div class="lock" aria-hidden="true">🔒</div>
+  <h1>Sign in with your PIN</h1>
+  <p class="muted">Staff only. Type your reviewer PIN (4 to 8 digits). No name is asked or stored.</p>
+  {% if message %}<p class="banner {{ 'ok' if message == 'Signed out.' else 'err' }}" role="alert">{{ message }}</p>{% endif %}
+  <form method="post" action="/login" class="codeform">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="pinwrap"><input type="password" class="inp codeinp" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required autofocus aria-label="PIN">
+      <button type="button" class="sec" data-pin-toggle aria-pressed="false">👁 Show</button></div>
+    <button type="submit">Sign in</button>
+  </form>
+</section>
+{% endblock %}

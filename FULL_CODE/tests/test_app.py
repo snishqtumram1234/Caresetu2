@@ -20,7 +20,7 @@ Follow up -
 """
 
 
-R = {"reviewer": "Dr. Test Reviewer"}  # an approval needs the reviewer's name
+R: dict = {}  # demo mode (no PIN list): an approval needs only the ticks; PIN access: test_reviewers
 
 
 @pytest.fixture()
