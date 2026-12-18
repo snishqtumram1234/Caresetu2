@@ -14,6 +14,8 @@ select = ["E", "F", "W", "I", "B"]
 # phrase tables: one regex alternative per source wording reads better unwrapped
 "caresetu/plain_en.py" = ["E501"]
 "caresetu/phrases_hi.py" = ["E501"]
+"caresetu/phrases_te.py" = ["E501"]  # Telugu sentences, one per line, as in the Hindi bank
+"scripts/telugu_check_sheet.py" = ["E501"]  # the sheet's Telugu instructions and the sheet-1 English list
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

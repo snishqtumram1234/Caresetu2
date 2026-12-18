@@ -1,5 +1,19 @@
 # STATUS — read this first
 
+## Telugu draft (2026-12-18): phrase bank and checking sheet 2, not used yet
+
+- `caresetu/phrases_te.py`: a Telugu bank with every key of the Hindi bank (148 advice sentences, 54 medicine
+  purposes, 18 stop reasons, 19 "when needed" reasons, 15 places, 29 visit purposes, 12 tests, 62 diagnosis
+  rules with the same patterns, 43 screen words, 30 short words, months, days, sentence templates, Telugu
+  number words for the audio). Nothing in the app, the engine or the submission imports it.
+- Not checked by a Telugu reader. The first Telugu sheet (72 lines, blank, unsigned) is used as written,
+  except line 46 ("unevenly" was "క్రమం తప్పకుండా" = regularly: fixed) and lines 8, 13, 37 (plainer words).
+- `scripts/telugu_check_sheet.py` makes sheet 2 (486 lines not on sheet 1, incl. 74 real diagnosis lines;
+  all 4,039 diagnosis lines of the pack match a rule, none keeps an English word). 55 new tests
+  (same keys as Hindi, numbers kept, no drug added, the line-46 fix). 928 tests pass.
+- Still to do before a Telugu sheet or audio: a native reader signs sheets 1 and 2; a Telugu writer and
+  speech module; the Noto Sans Telugu font; ElevenLabs eleven_v3 for Telugu (and credits).
+
 ## v2.28 (2026-12-18): the PIN is asked at the start; lock button
 
 - The sign-in cookie is now a browser-session cookie (closing the browser ends it) and ends after 30 minutes
