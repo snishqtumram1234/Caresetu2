@@ -111,3 +111,41 @@ def test_a_medicine_with_no_frequency_and_no_duration_raises_an_alarm():
 def test_extra_spaces_are_not_shown_in_the_medicine_name():
     res = process("T", HEAD + "Discharge medications:\n1. Tab. Seloken  XL 25 mg OD x lifelong\n" + TAIL)
     assert "  " not in res.line["care_plan"]["medicines"][0]["name"]
+
+
+def test_common_heading_wordings_need_no_model():
+    body = (
+        "FINAL IMPRESSION:\n1. Type 2 diabetes mellitus\nSummary of stay:\nTreated and stable.\n"
+        "LABS\nHb 12 g/dl\nMedication list:\n1. Tab. Metformin 500 mg BD x lifelong\n"
+        "**Lifestyle**\n  ## Nutrition\n  - Less salt\n  EXERCISE:\n  - Walk daily\n  ALSO:\n  - No smoking\n"
+        "## When to come back\n- Chest pain\nREVISIT:\n- Review on 12/04/2026\n"
+    )
+    res = process("T", HEAD + body)
+    assert not [f for f in res.flags if f.code == "model_found_lines"]
+    cp = res.line["care_plan"]
+    assert cp["warning_signs"] == ["Chest pain"]  # the lab line is not a warning sign
+    assert (
+        cp["diet"] == ["Less salt"]
+        and cp["activity"] == ["Walk daily"]
+        and cp["other_advice"] == ["No smoking"]
+    )
+    assert [f["date"] for f in cp["follow_ups"]] == ["2026-04-12"]
+
+
+def test_same_line_warning_and_follow_up_headings():
+    body = (
+        "Discharge medications:\n1. Tab. Metformin 500 mg BD x lifelong\n"
+        "return to emergency immediately if High grade fever with chills\n"
+        "follow-up Review with reports - Medicine OPD on 02/05/2026\n"
+    )
+    cp = process("T", HEAD + body).line["care_plan"]
+    assert cp["warning_signs"] == ["High grade fever with chills"]
+    assert [f["date"] for f in cp["follow_ups"]] == ["2026-05-02"]
+
+
+def test_extra_spaces_do_not_cost_the_hindi_translation():
+    spaced = process(
+        "T", HEAD + "Diagnosis:\n1. Type 2 diabetes  mellitus\n" + TAIL.replace("Less salt", "Less  salt")
+    )
+    plain = process("T", HEAD + "Diagnosis:\n1. Type 2 diabetes mellitus\n" + TAIL)
+    assert spaced.line["translation"] == plain.line["translation"]

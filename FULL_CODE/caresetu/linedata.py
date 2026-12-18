@@ -106,6 +106,8 @@ def known_heading(text: str) -> bool:
 # Heading names the rules do not know (checked below and by tests/test_linedata.py). v2.9 taught the rules
 # common wordings ('Home medicines', 'Warning signs', 'Next visit', 'Food'...); the line model was trained
 # with those names in this list, and the list now holds only names the rules still do not know.
+# v2.25 taught the rules more ('Revisit', 'Lifestyle', 'Impression', 'Labs', 'Summary of stay', 'Nutrition',
+# 'Also'...): the outputs/ml/lines.jsonl rewrites were made with those names; new unknown names replace them.
 UNKNOWN_NAMES: dict[str, list[str]] = {
     "medications": [
         "Continue the following",
@@ -116,18 +118,18 @@ UNKNOWN_NAMES: dict[str, list[str]] = {
     ],
     "stop": ["Avoid the following", "Hold these", "No longer needed"],
     "warning_signs": ["Seek care at once if", "Alarm symptoms", "Watch out for"],
-    "follow_up": ["Revisit", "See us again", "Coming back on"],
-    "advice": ["Lifestyle", "Recommendations", "Self care", "Precautions"],
-    "diagnosis": ["Impression", "Final impression", "Diagnoses"],
-    "history": ["Presenting complaint", "Background", "Clinical history"],
-    "course": ["Hospital stay", "Summary of stay", "Treatment given"],
-    "procedure": ["Surgery done", "Operation", "Procedures performed"],
-    "investigations": ["Labs", "Test results", "Reports"],
-    "condition": ["Condition on leaving", "Discharge status", "On discharge"],
-    "diet": ["Nutrition", "Meals", "What to eat"],
+    "follow_up": ["See us again", "Coming back on", "Return visit"],
+    "advice": ["Recommendations", "Self care", "Precautions"],
+    "diagnosis": ["Conditions treated", "Clinical impression", "What you had"],
+    "history": ["Reason for admission", "Complaints on arrival", "Why you came"],
+    "course": ["Treatment given", "Events during stay", "What we did"],
+    "procedure": ["Operation", "Procedures performed"],
+    "investigations": ["Test results", "Reports"],
+    "condition": ["Discharge status", "On discharge"],
+    "diet": ["Meals", "What to eat"],
     "activity": ["Movement", "Rest and activity", "Mobility"],
     "wound": ["Incision care", "Scar care", "Site care"],
-    "other": ["Also", "Misc", "Additional"],
+    "other": ["Additional", "Further points"],
 }
 _KNOWN = {n for names in HEADINGS.values() for n in names} | set(_SUB_TO_KEY)
 assert not {n.lower() for names in UNKNOWN_NAMES.values() for n in names} & _KNOWN

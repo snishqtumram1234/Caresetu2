@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import reference
-from .dates import parse_date
+from .dates import find_dates, parse_date
 
 
 @dataclass
@@ -34,9 +34,26 @@ class Sections:
 
 # section key -> heading names (lower case, compared after stripping the ':' or ' -' separator)
 HEADINGS: dict[str, list[str]] = {
-    "diagnosis": ["diagnosis", "final diagnosis", "dx"],
-    "history": ["brief history", "history", "h/o", "presenting complaints & history"],
-    "course": ["hospital course", "course in hospital", "course", "course in the hospital"],
+    "diagnosis": ["diagnosis", "final diagnosis", "dx", "final impression", "impression", "diagnoses"],
+    "history": [
+        "brief history",
+        "history",
+        "h/o",
+        "presenting complaints & history",
+        "presenting complaint",
+        "presenting complaints",
+        "background",
+        "clinical history",
+    ],
+    "course": [
+        "hospital course",
+        "course in hospital",
+        "course",
+        "course in the hospital",
+        "summary of stay",
+        "hospital stay",
+        "stay in hospital",
+    ],
     "procedure": [
         "procedure",
         "procedure(s) done",
@@ -44,13 +61,23 @@ HEADINGS: dict[str, list[str]] = {
         "operative notes",
         "operation notes",
         "operation details",
+        "surgery done",
+        "procedure done",
     ],
-    "investigations": ["key investigations", "investigations", "ix", "relevant investigations"],
+    "investigations": [
+        "key investigations",
+        "investigations",
+        "ix",
+        "relevant investigations",
+        "labs",
+        "lab results",
+    ],
     "condition": [
         "condition at discharge",
         "condn at d/c",
         "status at discharge",
         "condition at the time of discharge",
+        "condition on leaving",
     ],
     "medications": [
         "discharge medications",
@@ -60,7 +87,7 @@ HEADINGS: dict[str, list[str]] = {
         "treatment advised on discharge",
     ],
     "stop": ["medicines to be stopped", "please stop"],
-    "advice": ["advice", "advice on discharge", "adv", "instructions", "general advice"],
+    "advice": ["advice", "advice on discharge", "adv", "instructions", "general advice", "lifestyle"],
     "warning_signs": [
         "return to emergency immediately if",
         "danger signs",
@@ -68,10 +95,10 @@ HEADINGS: dict[str, list[str]] = {
         "report immediately to casualty in case of",
         "come back to the hospital immediately if",
     ],
-    "follow_up": ["follow-up", "f/u", "follow up", "review"],
+    "follow_up": ["follow-up", "f/u", "follow up", "review", "revisit", "next visit"],
 }
 ADVICE_SUBHEADINGS: dict[str, list[str]] = {
-    "diet": ["diet", "food", "food and drink", "diet and fluids", "eating"],
+    "diet": ["diet", "food", "food and drink", "diet and fluids", "eating", "nutrition"],
     "activity": [
         "activity",
         "physical activity",
@@ -81,7 +108,7 @@ ADVICE_SUBHEADINGS: dict[str, list[str]] = {
         "walking",
     ],
     "wound": ["wound care", "wound", "care of the wound", "dressing", "stitches"],
-    "other": ["other", "others", "general", "other instructions", "other advice"],
+    "other": ["other", "others", "general", "other instructions", "other advice", "also", "misc"],
 }
 
 # Headings written in other words, with or without ':' after them ('Medicines to continue at home',
@@ -136,6 +163,7 @@ _LOOSE_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z '/&-]{2,60}?)\s*(?::|\s-)?\s*$")
 _NAME_TO_KEY = {n: k for k, names in HEADINGS.items() for n in names}
 _SUB_TO_KEY = {n: k for k, names in ADVICE_SUBHEADINGS.items() for n in names}
 _HEAD_RE = re.compile(r"^([A-Za-z][A-Za-z /&().'-]{0,60}?)\s*(?::|\s-)(?:\s+(.*))?$")
+_INLINE_SUB_RE = re.compile(r"^ {0,6}([a-z][a-z ]{1,30}?) +([A-Z].*)$")
 _SUB_RE = re.compile(r"^ {0,6}([A-Za-z][A-Za-z ]{1,30}?)\s*:\s*(.*)$")
 _FOOTER_RE = re.compile(r"^(in case of emergency|for any emergency|dr\.? .*\((resident|consultant)\))", re.I)
 _WARN_TAIL_RE = re.compile(
@@ -154,7 +182,11 @@ OTHER = "other_section"  # a heading we do not know: its lines belong to no plan
 _MD_RE = re.compile(r"^\s*(?:#{1,6}(?=\s|[A-Za-z])|\*\*)")
 _SHORT_HEAD_RE = re.compile(r"^([A-Za-z][A-Za-z /&'-]{1,40}?)\s*:?$")
 _INLINE_NAMES = sorted(
-    ((n, k) for n, k in _NAME_TO_KEY.items() if k in ("medications", "stop") and " " in n),
+    (
+        (n, k)
+        for n, k in _NAME_TO_KEY.items()
+        if (k in ("medications", "stop", "warning_signs") and " " in n) or n in ("follow-up", "f/u")
+    ),
     key=lambda nk: len(nk[0]),
     reverse=True,
 )
@@ -206,8 +238,16 @@ def _inline_heading(line: str) -> tuple[str, str] | None:
     for name, key in _INLINE_NAMES:
         if low.startswith(name + " "):
             rest = line[len(name) :].strip()
-            if rest and reference.find_drugs(rest):
+            if not rest:
+                continue
+            if key in ("medications", "stop") and reference.find_drugs(rest):
                 return key, rest
+            if key == "warning_signs" and not reference.find_drugs(rest):
+                return key, rest
+            if key == "follow_up" and find_dates(rest):
+                # 'F/u Obs OPD 12.06.2026' is a short visit line the follow-up reader reads whole;
+                # 'follow-up Review with reports ... 02/05/2026' is a heading, then the visit
+                return key, (line.strip() if name == "f/u" else rest)
     return None
 
 
@@ -296,6 +336,18 @@ def split_sections(text: str) -> Sections:
             sec.header.append(Line(no, raw))
             continue
         if current == "advice":
+            bare = re.sub(r"^#{1,6}\s*", "", raw.strip()).replace("**", "").rstrip(": ").lower()
+            if bare in _SUB_TO_KEY and len(raw) - len(raw.lstrip()) <= 6:  # '  EATING', '  ## Nutrition'
+                sub = _SUB_TO_KEY[bare]
+                sec.advice.setdefault(sub, [])
+                continue
+            im = _INLINE_SUB_RE.match(raw)
+            if (
+                im and im.group(1) in _SUB_TO_KEY
+            ):  # 'diet DM diet: no sugar' (lower-case name, then a capital)
+                sub = _SUB_TO_KEY[im.group(1)]
+                sec.advice.setdefault(sub, []).append(Line(no, im.group(2).strip()))
+                continue
             m = _SUB_RE.match(raw)
             if m and m.group(1).strip().lower() in _SUB_TO_KEY:
                 sub = _SUB_TO_KEY[m.group(1).strip().lower()]

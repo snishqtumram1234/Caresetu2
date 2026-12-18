@@ -706,7 +706,7 @@ def _rewrite(src: str) -> str:
 def simplify(line: str, extra: bool = True) -> str:
     """Plain-English version of one advice / follow-up line.  Same meaning, same numbers, no new drug.
     `extra=False`: without the EXTRA_GLOSS meanings (the key the Hindi writer looks sentences up by)."""
-    src = line.strip().rstrip(".")
+    src = re.sub(r"\s+", " ", line).strip().rstrip(".")  # 'SL tablet  (5 min apart)': spaces never matter
     out = _rewrite(src)
     out = expand_abbreviations(out, extra)
     out = re.sub(r"\s+([,;:.])", r"\1", out)

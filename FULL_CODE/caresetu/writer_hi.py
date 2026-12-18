@@ -244,7 +244,9 @@ def advice_hi(line: str, missing: list) -> str:
 
 def diag_text(d: str) -> str:
     """A diagnosis line as the Hindi writer sees it (list number removed, dates as ISO)."""
-    d = re.sub(r"^\s*\d+[.)]\s*", "", d).strip()
+    d = re.sub(
+        r"\s+", " ", re.sub(r"^\s*\d+[.)]\s*", "", d)
+    ).strip()  # 'Inferior wall  STEMI': spaces never matter
     for start, end, _w, iso in sorted(dates.find_dates(d), reverse=True):
         d = d[:start] + iso + d[end:]
     return d
