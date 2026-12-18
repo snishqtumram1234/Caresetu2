@@ -15,8 +15,8 @@ from caresetu.models import Medicine, Result
 
 
 def telugu_on() -> bool:
-    """Telugu is a draft (no Telugu reader has checked it yet): shown only when CARESETU_TELUGU=1."""
-    return os.environ.get("CARESETU_TELUGU", "").strip() == "1"
+    """Telugu is offered unless the server is started with CARESETU_TELUGU=0."""
+    return os.environ.get("CARESETU_TELUGU", "").strip() != "0"
 
 
 # one colour per medicine (packet matching); 10 well separated colours, print safe
@@ -502,7 +502,6 @@ def _sheet_model(res: Result, lang: str) -> dict:
         "short_words": short_words(res, lang),
         "has_back": bool(any(items for _, items in advice) or short_words(res, lang)),
         "speech_text": res.line["translation"]["text"] if lang == "hi" else res.line["plain_text_en"],
-        "draft": lang == "te",  # Telugu: not yet checked by a Telugu reader
         "missing": missing,
     }
 

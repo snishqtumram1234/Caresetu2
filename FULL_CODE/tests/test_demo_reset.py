@@ -20,14 +20,14 @@ def test_moves_approvals_and_hindi_keeps_the_rest(tmp_path, monkeypatch):
     files = {
         "approvals.json": "{}",
         "hindi_memory.json": '{"a": 1}',
-        "reviewers.json": "{}",
+        "accounts.json": "{}",
         "approvals_log.jsonl": "x\n",
         "mt_cache.json": "{}",
     }
     for name, text in files.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
     assert load().main() == 0
-    for kept in ("reviewers.json", "approvals_log.jsonl", "mt_cache.json"):
+    for kept in ("accounts.json", "approvals_log.jsonl", "mt_cache.json"):
         assert (tmp_path / kept).read_text(encoding="utf-8") == files[kept]
     assert not (tmp_path / "approvals.json").exists()
     assert not (tmp_path / "hindi_memory.json").exists()

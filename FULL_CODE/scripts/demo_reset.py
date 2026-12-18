@@ -2,7 +2,7 @@
 
 Moves the saved approvals and the reviewers' Hindi into outputs/demo_backup/<time>/, so every plan starts
 locked again and every machine Hindi line is shown for review again. Kept as they are: the reviewer list
-(outputs/reviewers.json), the append-only log (outputs/approvals_log.jsonl) and the translator's cache
+(outputs/accounts.json), the append-only log (outputs/approvals_log.jsonl) and the translator's cache
 (outputs/mt_cache.json, so the demo stays fast). Stop the web app first and start it again afterwards.
 
     python FULL_CODE/scripts/demo_reset.py
@@ -32,8 +32,10 @@ def main() -> int:
         for f in found:
             shutil.move(str(f), str(dest / f.name))
             print(f"moved {f.name} -> {dest}")
-    reviewers = out / "reviewers.json"
-    print("Reviewer list:", "present" if reviewers.exists() else "MISSING (the app will run in demo mode)")
+    people = out / "accounts.json"
+    print(
+        "Staff accounts:", "present" if people.exists() else "NONE (on this computer, /setup makes the admin)"
+    )
     print("Now start the web app again.")
     return 0
 

@@ -10,11 +10,11 @@ All patients are synthetic.
 
 ## Before the day (once)
 
-1. Add the reviewer PIN (4 to 8 digits, asked twice, never shown; no name):
-   ```
-   python FULL_CODE/scripts/add_reviewer.py --add
-   ```
-   Without a PIN, the app runs in demo mode with no sign-in. The PIN part of the demo then cannot be shown.
+1. Make the accounts. Start the app: with no accounts, the login page opens "First start" on this computer;
+   make the admin there, then add a doctor on the Accounts page (or run
+   `python FULL_CODE/scripts/add_account.py --add`). The flow is: sign in → upload + language → review and
+   approve with your PIN → fridge sheet in that language. (The steps below still describe the older screens:
+   the script is rewritten last, once the screens are final.)
    The family PIN is the day and month of discharge (DDMM: 10 June = 1006). The voice is made by the
    family-link button (needs ElevenLabs credits: about 2,000-2,700 per language per summary).
 2. Check the translator is installed: the home page says "Offline translator: ready". If it says "not

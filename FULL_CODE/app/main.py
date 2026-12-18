@@ -1,9 +1,11 @@
-"""CareSetu web app: clinician review screen, fridge sheet (EN / HI), weekly tick timetable.
+"""CareSetu web app. The flow: 1 sign in (username and password from the admin) -> 2 upload a summary (PDF,
+TXT, MD or JSON) and choose the patient's language (English, Hindi or Telugu) -> 3 review and approve with
+your PIN -> 4 the fridge sheet, week timetable and voice in that language.
 
 Run from FULL_CODE:   uvicorn app.main:app --reload
 Same engine as the submission (caresetu.pipeline.process). No database (demo tool, synthetic data). Staff
-sign in with a reviewer PIN only (no names anywhere); an approval needs the PIN again. Approvals are kept in
-outputs/approvals.json under the reviewer's random id, tied to a
+accounts are kept in outputs/accounts.json (app/accounts.py); an approval needs the signed-in person's own
+PIN. Approvals are kept in outputs/approvals.json under the account's random id, tied to a
 fingerprint of the summary text (a changed text loses its approval), and every approval or edit is appended
 to outputs/approvals_log.jsonl. Pasted and edited summaries live in memory for the running process only.
 """
@@ -15,6 +17,7 @@ import contextvars
 import hashlib
 import hmac
 import json
+import os
 import random
 import re
 import secrets
@@ -26,8 +29,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -40,7 +44,7 @@ from caresetu import config, mt_hi, speech_en, speech_hi, speech_te, writer_hi  
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
-from . import audio, familypin, reviewers, share, views  # noqa: E402
+from . import accounts, audio, familypin, share, uploads, views  # noqa: E402
 
 MT_CACHE_PATH = config.OUTPUTS_DIR / "mt_cache.json"  # checked machine Hindi, kept across restarts
 MT_STATUS = {"state": "not started", "saved": 0, "seconds": None}
@@ -63,20 +67,23 @@ async def _lifespan(_app):
 app = FastAPI(title="CareSetu 2.0", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
-# Who may open the staff pages (review, approve, edit, sheet tools, samples):
-# - a reviewer PIN list exists (outputs/reviewers.json, or the CARESETU_REVIEWERS secret on Render): only a
-#   browser signed in with a reviewer PIN (/login). No names anywhere: the PIN is the sign-in.
-# - no list (a fresh clone, demo mode): this computer only, no sign-in. A request through a proxy or tunnel
-#   (X-Forwarded-For, Forwarded, CF-Connecting-IP, X-Real-IP) is never "this computer".
-# Family links (/f/...) and the style files are open; a family link has its own optional code.
+# Who may open the staff pages (upload, review, approve, edit, sheet tools, admin):
+# - accounts exist (outputs/accounts.json, or the CARESETU_ACCOUNTS secret on Render): only a browser signed
+#   in with a username and password (/login). The login page is always the first page.
+# - no accounts yet: on this computer, /login sends to /setup (make the first admin account); from anywhere
+#   else the staff pages are closed. A request through a proxy or tunnel (X-Forwarded-For, Forwarded,
+#   CF-Connecting-IP, X-Real-IP) is never "this computer".
+# - CARESETU_DEMO=1 with no accounts (the automated tests): this computer only, no sign-in.
+# Family links (/f/...) and the style files are open; a family link has its own PIN.
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 FAMILY_PATHS = ("/f/", "/static/")
-OPEN_PATHS = ("/login", "/logout")
+OPEN_PATHS = ("/login", "/logout", "/setup")
 PROXY_HEADERS = ("x-forwarded-for", "forwarded", "cf-connecting-ip", "x-real-ip")
 SESSION_COOKIE = "cs_staff"
 SESSION_IDLE_MINUTES = 30  # a sign-in ends after 30 minutes with no click, or when the browser closes
 _SESSION_KEY = secrets.token_bytes(32)  # a restart signs everybody out
 CLIENT: contextvars.ContextVar[str] = contextvars.ContextVar("client", default="")
+ACCOUNT: contextvars.ContextVar[str | None] = contextvars.ContextVar("account", default=None)
 
 
 def _client_id(request: Request) -> str:
@@ -96,13 +103,13 @@ def session_cookie(rid: str) -> str:
 
 
 def session_reviewer(request: Request) -> str | None:
-    """The signed-in reviewer's id, or None (bad, old or forged cookie, or a PIN removed since)."""
+    """The signed-in account's id, or None (bad, old or forged cookie, or an account removed since)."""
     raw = request.cookies.get(SESSION_COOKIE, "")
     rid, _, rest = raw.partition("|")
     expiry, _, sig = rest.partition("|")
     if not (rid and expiry.isdigit() and hmac.compare_digest(sig, _sign(f"{rid}|{expiry}"))):
         return None
-    if int(expiry) < time.time() or rid not in reviewers.load():
+    if int(expiry) < time.time() or rid not in accounts.load():
         return None
     return rid
 
@@ -114,13 +121,23 @@ def _set_session(response, request: Request, rid: str) -> None:
     response.set_cookie(SESSION_COOKIE, session_cookie(rid), httponly=True, samesite="lax", secure=https)
 
 
-def _staff_allowed(request: Request) -> str:
-    """ "ok", "login" (a PIN list exists and this browser is not signed in) or "closed"."""
-    if reviewers.enabled():
-        return "ok" if session_reviewer(request) else "login"
+def _this_computer(request: Request) -> bool:
     client = request.client.host if request.client else ""
-    proxied = any(h in request.headers for h in PROXY_HEADERS)
-    return "ok" if client in LOCAL_CLIENTS and not proxied else "closed"
+    return client in LOCAL_CLIENTS and not any(h in request.headers for h in PROXY_HEADERS)
+
+
+def demo_mode() -> bool:
+    """No accounts and CARESETU_DEMO=1: this computer only, no sign-in (the automated tests use this)."""
+    return not accounts.enabled() and os.environ.get("CARESETU_DEMO", "").strip() == "1"
+
+
+def _staff_allowed(request: Request) -> str:
+    """ "ok", "login" (sign in first, or make the first admin account on this computer) or "closed"."""
+    if accounts.enabled():
+        return "ok" if session_reviewer(request) else "login"
+    if _this_computer(request):
+        return "ok" if demo_mode() else "login"
+    return "closed"
 
 
 @app.middleware("http")
@@ -130,18 +147,21 @@ async def _guard(request: Request, call_next):
     CLIENT.set(_client_id(request))
     rid = None
     request.state.signed_in = False
+    request.state.account = None
     if not family and not path.startswith(OPEN_PATHS):
         state = _staff_allowed(request)
-        rid = session_reviewer(request) if state == "ok" and reviewers.enabled() else None
+        rid = session_reviewer(request) if state == "ok" and accounts.enabled() else None
         request.state.signed_in = rid is not None
+        request.state.account = accounts.get(rid)
         if state == "login":
             if request.method == "GET":
                 return RedirectResponse("/login?next=" + urllib.parse.quote(path), status_code=303)
-            return PlainTextResponse("Sign in with your PIN first (/login).", status_code=401)
+            return PlainTextResponse("Sign in first (/login).", status_code=401)
         if state == "closed":
             return PlainTextResponse(
-                "Not available from this network: no reviewer PINs are set up.", status_code=403
+                "Not available from this network: no staff accounts are set up.", status_code=403
             )
+    ACCOUNT.set(rid)
     response = await call_next(request)
     cookies_set = b" ".join(v for k, v in response.raw_headers if k == b"set-cookie")
     if rid and SESSION_COOKIE.encode() not in cookies_set:
@@ -264,18 +284,23 @@ def hindi_problem(en: str, hi: str) -> str | None:
 
 
 REFUSED = {
-    "pin": "Wrong PIN. After 5 wrong PINs in a row, PIN entry is locked for 5 minutes.",
-    "locked": "Too many wrong PINs: PIN entry is locked for 5 minutes.",
+    "pin": "Wrong PIN: type your own approval PIN. After 5 wrong tries in a row, entry is locked for"
+    " 5 minutes.",
+    "locked": "Too many wrong tries: entry is locked for 5 minutes.",
 }
 
 
 def _reviewer(form, sid: str) -> tuple[str | None, str]:
-    """The reviewer's random id if the PIN is on the list ("demo" in demo mode). No name is asked or kept.
-    A refused attempt is logged with the reason, never the PIN."""
-    rid, why = reviewers.check(str(form.get("pin", "")), CLIENT.get())
-    if why:
-        _log({"action": "pin_refused", "summary_id": sid, "why": why, "time": _now()})
-    return rid, why
+    """The signed-in account's random id if the PIN is that account's own approval PIN ("demo" in demo
+    mode). A refused attempt is logged with the reason, never the PIN."""
+    if demo_mode():
+        return "demo", ""
+    uid = ACCOUNT.get()
+    ok, why = accounts.pin_ok(uid, str(form.get("pin", "")), CLIENT.get())
+    if not ok:
+        _log({"action": "pin_refused", "summary_id": sid, "reviewer": uid, "why": why, "time": _now()})
+        return None, why
+    return uid, ""
 
 
 def untranslated(sid: str) -> list[str]:
@@ -326,9 +351,10 @@ def is_approved(sid: str) -> bool:
 
 
 LOGIN_MESSAGES = {
-    "pin": "Wrong PIN.",
+    "password": "Wrong username or password.",
     "locked": REFUSED["locked"],
-    "out": "Locked. Type your PIN to go on.",
+    "out": "Signed out. Sign in to go on.",
+    "none": "No staff accounts are set up on this server yet: the admin adds them (CARESETU_ACCOUNTS).",
 }
 
 
@@ -338,9 +364,13 @@ def _safe_next(target: str) -> str:
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/", msg: str = ""):
-    """PIN sign-in for staff. No name: the PIN alone says who may use the review screens."""
-    if not reviewers.enabled():
-        return RedirectResponse(_safe_next(next), status_code=303)
+    """Page 1: every visit starts here. Username and password, given by the admin."""
+    if not accounts.enabled():
+        if demo_mode():
+            return RedirectResponse(_safe_next(next), status_code=303)
+        if _this_computer(request):
+            return RedirectResponse("/setup", status_code=303)
+        msg = "none"
     ctx = {"next": _safe_next(next), "message": LOGIN_MESSAGES.get(msg, ""), "mode": "staff"}
     return templates.TemplateResponse(request, "login.html", ctx)
 
@@ -349,31 +379,138 @@ def login_page(request: Request, next: str = "/", msg: str = ""):
 async def login(request: Request):
     form = await request.form()
     target = _safe_next(str(form.get("next", "/")))
-    rid, why = reviewers.check(str(form.get("pin", "")), CLIENT.get())
-    if not rid:
+    uid, why = accounts.sign_in(str(form.get("username", "")), str(form.get("password", "")), CLIENT.get())
+    if not uid:
         _log({"action": "sign_in_refused", "why": why, "time": _now()})
         q = urllib.parse.urlencode({"next": target, "msg": why})
         return RedirectResponse(f"/login?{q}", status_code=303)
-    _log({"action": "sign_in", "reviewer": rid, "time": _now()})
+    _log({"action": "sign_in", "reviewer": uid, "time": _now()})
     r = RedirectResponse(target, status_code=303)
-    _set_session(r, request, rid)
+    _set_session(r, request, uid)
     return r
 
 
 @app.post("/logout")
 def logout():
-    """The lock button (top right): ends this browser's sign-in and goes back to the PIN page."""
+    """The sign-out button (top right): ends this browser's sign-in and goes back to the login page."""
     r = RedirectResponse("/login?msg=out", status_code=303)
     r.delete_cookie(SESSION_COOKIE)
     return r
 
 
+def _setup_open(request: Request) -> bool:
+    return not accounts.enabled() and _this_computer(request)
+
+
+@app.get("/setup", response_class=HTMLResponse)
+def setup_page(request: Request, error: str = ""):
+    """First start on this computer: make the first admin account. Gone once any account exists."""
+    if not _setup_open(request):
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request, "setup.html", {"error": error, "mode": "staff"})
+
+
+@app.post("/setup")
+async def setup(request: Request):
+    if not _setup_open(request):
+        return RedirectResponse("/login", status_code=303)
+    form = await request.form()
+    pw, pin = str(form.get("password", "")), str(form.get("pin", ""))
+    if pw != str(form.get("password2", "")):
+        return RedirectResponse("/setup?" + urllib.parse.urlencode({"error": "The passwords differ."}), 303)
+    try:
+        uid = accounts.add(str(form.get("username", "")), pw, "admin", pin)
+    except ValueError as e:
+        return RedirectResponse("/setup?" + urllib.parse.urlencode({"error": str(e)}), 303)
+    _log({"action": "account_added", "account": uid, "role": "admin", "by": "setup", "time": _now()})
+    r = RedirectResponse("/admin", status_code=303)
+    _set_session(r, request, uid)
+    return r
+
+
+def _admin_only(request: Request) -> None:
+    acc = request.state.account
+    if not acc or acc.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admins only.")
+
+
+ADMIN_MESSAGES = {
+    "added": ("ok", "✔ Account added. Give the person their username, password and PIN in private."),
+    "removed": ("ok", "✔ Account removed. That person can no longer sign in."),
+    "last-admin": ("err", "✖ Not removed: this is the last admin account."),
+    "self": ("err", "✖ Not removed: you cannot remove the account you are signed in with."),
+    "pin": ("err", "✖ Not done: " + REFUSED["pin"]),
+    "locked": ("err", "✖ Not done: " + REFUSED["locked"]),
+}
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, msg: str = "", error: str = ""):
+    """Admin: add and remove doctor, nurse and admin accounts. Passwords and PINs are never shown."""
+    _admin_only(request)
+    people = sorted(accounts.load().items(), key=lambda kv: (kv[1]["role"], kv[1]["username"]))
+    kind, text = ADMIN_MESSAGES.get(msg, ("err", error) if error else ("", ""))
+    ctx = {
+        "people": people,
+        "me": ACCOUNT.get(),
+        "message": text,
+        "message_kind": kind,
+        "export": accounts.export(),
+        "mode": "staff",
+    }
+    return templates.TemplateResponse(request, "admin.html", ctx)
+
+
+@app.post("/admin/add")
+async def admin_add(request: Request):
+    _admin_only(request)
+    form = await request.form()
+    ok, why = accounts.pin_ok(ACCOUNT.get(), str(form.get("admin_pin", "")), CLIENT.get())
+    if not ok:
+        return RedirectResponse(f"/admin?msg={why}", 303)
+    try:
+        uid = accounts.add(
+            str(form.get("username", "")),
+            str(form.get("password", "")),
+            str(form.get("role", "")),
+            str(form.get("pin", "")),
+        )
+    except ValueError as e:
+        return RedirectResponse("/admin?" + urllib.parse.urlencode({"error": f"✖ Not added: {e}"}), 303)
+    role = accounts.get(uid)["role"]
+    _log({"action": "account_added", "account": uid, "role": role, "by": ACCOUNT.get(), "time": _now()})
+    return RedirectResponse("/admin?msg=added", 303)
+
+
+@app.post("/admin/remove")
+async def admin_remove(request: Request):
+    _admin_only(request)
+    form = await request.form()
+    ok, why = accounts.pin_ok(ACCOUNT.get(), str(form.get("admin_pin", "")), CLIENT.get())
+    if not ok:
+        return RedirectResponse(f"/admin?msg={why}", 303)
+    uid = str(form.get("account", ""))
+    if uid == ACCOUNT.get():
+        return RedirectResponse("/admin?msg=self", 303)
+    if not accounts.remove(uid):
+        return RedirectResponse("/admin?msg=last-admin", 303)
+    _log({"action": "account_removed", "account": uid, "by": ACCOUNT.get(), "time": _now()})
+    return RedirectResponse("/admin?msg=removed", 303)
+
+
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+def index(request: Request, error: str = ""):
+    """Page 2: upload the discharge summary and choose the patient's language."""
     return templates.TemplateResponse(
         request,
         "index.html",
-        {"splits": {k: v[:200] for k, v in _splits().items()}, "n_total": len(_summaries()), "mt": MT_STATUS},
+        {
+            "error": error,
+            "mt": MT_STATUS,
+            "kinds": ", ".join(k.lstrip(".").upper() for k in uploads.KINDS),
+            "accept": ",".join(uploads.KINDS),
+            "telugu": views.telugu_on(),
+        },
     )
 
 
@@ -399,13 +536,55 @@ def open_summary(summary_id: str = Form(...)):
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
+LANG_PREF: dict[str, str] = {}  # summary id -> the patient's language chosen at upload (English if none)
+
+
+def pref_lang(sid: str) -> str:
+    return LANG_PREF.get(sid, "en")
+
+
+def _new_summary(text: str, lang) -> str:
+    sid = f"PASTED-{len(PASTED) + 1:04d}"
+    PASTED[sid] = text
+    LANG_PREF[sid] = _lang(lang) if lang in ("hi", "te") else "en"
+    return sid
+
+
 @app.post("/paste")
-def paste(text: str = Form(...)):
+def paste(text: str = Form(...), lang: str = Form("en")):
     problem = summary_text_problem(text)
     if problem:
         return PlainTextResponse(problem, status_code=413 if text.strip() else 400)
-    sid = f"PASTED-{len(PASTED) + 1:04d}"
-    PASTED[sid] = text
+    return RedirectResponse(f"/review/{_new_summary(text, lang)}", status_code=303)
+
+
+@app.post("/upload")
+async def upload(
+    file: Annotated[UploadFile | None, File()] = None, text: str = Form(""), lang: str = Form("en")
+):
+    """Page 2 -> page 3: read the uploaded file (or the pasted text), keep the language, open the review."""
+    back = "/?"
+    try:
+        if file is not None and file.filename:
+            data = await file.read(uploads.MAX_BYTES + 1)
+            text = await run_in_threadpool(uploads.read_upload, file.filename, data)
+        elif not text.strip():
+            raise uploads.UploadError("Choose a file to upload (or paste the summary text).")
+    except uploads.UploadError as e:
+        return RedirectResponse(back + urllib.parse.urlencode({"error": str(e)}), status_code=303)
+    problem = summary_text_problem(text)
+    if problem:
+        return RedirectResponse(back + urllib.parse.urlencode({"error": problem}), status_code=303)
+    sid = _new_summary(text, lang)
+    _log(
+        {
+            "action": "upload",
+            "summary_id": sid,
+            "language": LANG_PREF[sid],
+            "reviewer": ACCOUNT.get(),
+            "time": _now(),
+        }
+    )
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
@@ -432,8 +611,9 @@ def review(request: Request, sid: str, error: str = ""):
             "edited_from": EDITED_FROM.get(sid),
             "untranslated": untranslated(sid),
             "machine": list(res.plan.machine_hi.items()),
-            "pin_needed": reviewers.enabled(),
+            "pin_needed": not demo_mode(),
             "text": _text(sid),
+            "pref": pref_lang(sid),
             "source": views.highlighted_source(res),
         },
     )
@@ -454,6 +634,7 @@ async def approve(request: Request, sid: str):
     _log(
         {
             "action": "approve",
+            "language": pref_lang(sid),
             "summary_id": sid,
             "reviewer": reviewer,
             "time": APPROVAL_INFO[sid]["time"],
@@ -462,6 +643,8 @@ async def approve(request: Request, sid: str):
             "text_sha256": APPROVAL_INFO[sid]["text_sha256"],
         }
     )
+    if is_approved(sid):  # page 3 -> page 4: the fridge sheet in the patient's language
+        return RedirectResponse(f"/sheet/{sid}?lang={pref_lang(sid)}", status_code=303)
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
@@ -518,6 +701,7 @@ def edit(sid: str, text: str = Form(...), pin: str = Form("")):
         return PlainTextResponse(REFUSED[why], status_code=403)
     new = f"EDIT-{len(PASTED) + 1:04d}"
     PASTED[new] = text
+    LANG_PREF[new] = pref_lang(sid)
     EDITED_FROM[new] = (sid, name)
     _log({"action": "edit", "summary_id": new, "from": sid, "reviewer": name, "time": _now()})
     return RedirectResponse(f"/review/{new}", status_code=303)
@@ -535,9 +719,13 @@ def _lang(value) -> str:
     return "te" if value == "te" and views.telugu_on() else "hi"
 
 
-def _langs() -> tuple[str, ...]:
-    """The languages a family link speaks: Hindi and English, and Telugu while its draft is switched on."""
-    return LANGS + (("te",) if views.telugu_on() else ())
+def _langs(sid: str = "") -> tuple[str, ...]:
+    """The voices a family link gets: the patient's language, and English too when that is another one.
+    A summary opened with no chosen language (a pack id) gets Hindi and English, as before."""
+    pref = LANG_PREF.get(sid)
+    if pref is None:
+        return LANGS
+    return (pref,) if pref == "en" else (pref, "en")
 
 
 def _speech(res, lang: str) -> tuple[str, list[str]]:
@@ -566,13 +754,13 @@ def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
     changed. Never the offline voice (the family link plays ElevenLabs only). Each file is made once: a plan
     already voiced costs nothing. -> (kind, message) for the family-link card."""
     todo = []
-    for lang in _langs():
+    for lang in _langs(sid):
         text, problems = _speech(res, lang)
         if problems:
             return "err", "✖ Voice not made: the spoken words did not match the sheet. Nothing was sent."
         if _audio_file(res, lang, cloud_only=True) is None:
             todo.append((lang, text))
-    names = " and ".join(LANG_NAMES[lg] for lg in _langs())
+    names = " and ".join(LANG_NAMES[lg] for lg in _langs(sid))
     if not todo:
         return "ok", f"✔ The voice ({names}, ElevenLabs) is ready on the family link."
     if not audio.cloud_ready():
@@ -673,14 +861,16 @@ def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict
     }[src]
     res = _result(sid)
     st = {
-        "pin_needed": reviewers.enabled(),
+        "pin_needed": not demo_mode(),
         "base_note": note,
         "token": None,
         "qr": None,
         "code_on": False,
         "family_pin": familypin.pin(res.plan),
         "cloud": audio.cloud_ready(),
-        "voice": [{"lang": lg, "made": _audio_file(res, lg, cloud_only=True) is not None} for lg in _langs()],
+        "voice": [
+            {"lang": lg, "made": _audio_file(res, lg, cloud_only=True) is not None} for lg in _langs(sid)
+        ],
     }
     st["voice_ready"] = all(v["made"] for v in st["voice"])
     found = share.for_summary(sid, _sha(_text(sid)))
@@ -701,12 +891,13 @@ def _share_state(request: Request, sid: str, msg: str, lang: str = "hi") -> dict
 def sheet(
     request: Request,
     sid: str,
-    lang: str = "hi",
+    lang: str = "",
     share_msg: str = Query("", alias="share"),
 ):
     """The fridge sheet: one A4 page with warnings, medicines (morning / afternoon / night columns), stops,
-    pending tests, visits and the home advice. Locked until the plan is approved."""
-    lang = _lang(lang)
+    pending tests, visits and the home advice. Locked until the plan is approved. With no ?lang=, the
+    patient's language chosen at upload."""
+    lang = _lang(lang or pref_lang(sid))
     res, ctx = _sheet_ctx(sid, lang, "staff")
     approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
@@ -883,16 +1074,15 @@ def family_offline(request: Request, token: str, lang: str = "hi"):
 
 
 @app.get("/week/{sid}", response_class=HTMLResponse)
-def week(request: Request, sid: str, lang: str = "hi"):
-    lang = _lang(lang)
+def week(request: Request, sid: str, lang: str = ""):
+    lang = _lang(lang or pref_lang(sid))
     res = _result(sid)
     ctx = views.week_model(res, lang)
     ctx.update({"sid": sid, "approved": is_approved(sid)})
     return templates.TemplateResponse(request, "week.html", ctx)
 
 
-reviewers.forget_names()  # older lists kept names: PIN only now
 forget_saved_names()  # older approvals and family links kept names
-reviewers.from_env()  # a hosted server's reviewer PINs come from the CARESETU_REVIEWERS secret
+accounts.from_env()  # a hosted server's staff accounts come from the CARESETU_ACCOUNTS secret
 load_approvals()  # approvals saved by an earlier run of the app
 load_hindi_memory()  # Hindi typed by reviewers in an earlier run

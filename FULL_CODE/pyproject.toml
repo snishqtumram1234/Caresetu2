@@ -16,7 +16,7 @@ select = ["E", "F", "W", "I", "B"]
 "caresetu/phrases_hi.py" = ["E501"]
 "caresetu/phrases_te.py" = ["E501"]  # Telugu sentences, one per line, as in the Hindi bank
 "scripts/telugu_check_sheet.py" = ["E501"]  # the sheet's Telugu instructions and the sheet-1 English list
-"tests/test_telugu.py" = ["F811"]  # the client and cloud fixtures are imported from test_audio
+"tests/test_{telugu,upload}.py" = ["F811"]  # the client and cloud fixtures are imported from test_audio
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

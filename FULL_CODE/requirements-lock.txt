@@ -2,9 +2,6 @@
 # requirements.txt and everything they depend on. For the same versions as ours:
 #   python -m pip install -r FULL_CODE/requirements-lock.txt
 # colorama is used on Windows only (harmless elsewhere). Optional extras (translator, offline voice) are not here.
-Jinja2==3.1.6
-MarkupSafe==3.0.4
-Pygments==2.21.0
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
@@ -19,7 +16,9 @@ httpcore==1.0.9
 httpx==0.29.0
 idna==3.22
 iniconfig==2.3.1
+Jinja2==3.1.6
 joblib==1.6.0
+MarkupSafe==3.0.4
 nltk==3.10.4
 numpy==2.5.5
 opentelemetry-api==1.46.1
@@ -27,14 +26,16 @@ packaging==26.4
 pluggy==1.7.0
 pydantic==2.14.4
 pydantic_core==2.50.5
+Pygments==2.21.0
+PyMuPDF==1.28.2
 pyphen==0.19.0
 pytest==9.2.0
 python-multipart==0.0.34
 regex==2026.12.10
 ruff==0.17.7
+segno==1.6.6
 setuptools==84.2.1
 starlette==1.10.0
-segno==1.6.6
 textstat==0.7.13
 tqdm==4.70.2
 typing-inspection==0.4.5

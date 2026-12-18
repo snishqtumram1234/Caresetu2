@@ -54,8 +54,9 @@ def cloud(monkeypatch):
     return sent
 
 
-def paste_and_approve(client, text=TEXT) -> str:
-    r = client.post("/paste", data={"text": text}, follow_redirects=False)
+def paste_and_approve(client, text=TEXT, lang="hi") -> str:
+    """Upload as text with the patient's language (Hindi here: the voice is then Hindi and English)."""
+    r = client.post("/paste", data={"text": text, "lang": lang}, follow_redirects=False)
     sid = r.headers["location"].rsplit("/", 1)[1]
     keys = {it.key: "on" for it in main.views.review_items(main._result(sid))}
     client.post(f"/review/{sid}/approve", data={**keys, "plan": "on"})

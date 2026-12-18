@@ -6,9 +6,9 @@ services:
     plan: free            # free: sleeps after 15 min idle and forgets approvals on restart (see DEPLOY.md)
     healthCheckPath: /static/style.css
     envVars:
-      - key: CARESETU_REVIEWERS        # "2580; 7391": reviewer PINs (no names); staff sign in with a PIN
+      - key: CARESETU_ACCOUNTS         # staff accounts (hashes only): the admin page or scripts/add_account.py --export
         sync: false
-      - key: ELEVENLABS_API_KEY        # optional: Hindi + English audio
+      - key: ELEVENLABS_API_KEY        # optional: Hindi, English and Telugu audio
         sync: false
     # Paid plans only: keep approvals, family links and audio across restarts.
     # disk:

@@ -1,5 +1,34 @@
 # STATUS — read this first
 
+## v2.29 (2026-12-19): new flow: sign in -> upload + language -> approve with your PIN -> sheet
+
+- **Page 1, sign in (always first):** username and password. Accounts (doctor, nurse, admin) are made by the
+  admin on `/admin`; each has its own approval PIN. Passwords and PINs are stored as salted PBKDF2 hashes in
+  outputs/accounts.json; logs and approvals keep a random account id. First start on this computer:
+  `/setup` makes the admin (never from another computer). On Render: `CARESETU_ACCOUNTS` (hashes only), shown
+  on the admin page and made by `scripts/add_account.py --export`. The PIN-only list (reviewers.py,
+  add_reviewer.py, `CARESETU_REVIEWERS`) is removed.
+- **Page 2, upload:** PDF (PyMuPDF 1.28.2: text in reading order, ruled tables as "| a | b |" rows), TXT, MD or
+  JSON, or pasted text; the patient's language: English (default), Hindi or Telugu. A scanned page, a large
+  picture, a password-protected PDF or a file over 5 MB is refused with a reason; no OCR.
+  - 400 pack summaries as PDFs: the same care plan as their text in all 400.
+  - 100 PDFs with wrapped lines (A4, like a Word document): the same facts in 97. In the other 3 the plan was
+    flagged for review; no fact changed without a flag. A sentence split by a wrap stays in English and is
+    flagged (seen in the browser check).
+- **Page 3, review and approve:** an approval, Hindi correction, edit or family link needs the signed-in
+  person's own PIN; another person's PIN is refused. After approval the sheet opens in the chosen language.
+- **Page 4:** the sheet and week page open in the chosen language. The voice is made in that language and in
+  English (English only when English was chosen).
+- **Telugu:** the user reports that a Telugu reader checked the wording, so Telugu is on by default
+  (`CARESETU_TELUGU=0` hides it) and the draft banner is gone. Lines the Telugu bank has no wording for still
+  stay in English and are counted on the sheet. The signed checking sheets are not in the repository.
+- Known gap: the review page flags lines the Hindi sheet keeps in English, but not the Telugu ones; for a
+  Telugu patient those are shown only on the sheet (a banner with the count).
+- Tests: test_reviewers.py became test_accounts.py (every PIN-sign-in test rewritten for accounts, plus
+  setup, admin page, Render secret, lockouts); new test_upload.py. Browser-checked on a throwaway local
+  server: setup -> admin adds a doctor -> sign out -> doctor signs in -> PDF upload in Telugu -> wrong PIN
+  refused -> own PIN approves -> Telugu sheet. DEMO_SCRIPT.md still describes the old screens (rewritten last).
+
 ## Telugu draft, step 2 (2026-12-19): writer, speech and screens, switched off
 
 - Off unless the server is started with `CARESETU_TELUGU=1`. Off (the default, and on Render): no Telugu link,

@@ -68,7 +68,7 @@ Windows: `.venv\Scripts\activate` · Linux / macOS: `source .venv/bin/activate`
 python -m pip install -r FULL_CODE/requirements.txt
 ```
 For exactly the versions every check passed with, install the lockfile instead:
-`python -m pip install -r FULL_CODE/requirements-lock.txt` (all 37 packages pinned, dependencies included).
+`python -m pip install -r FULL_CODE/requirements-lock.txt` (all 39 packages pinned, dependencies included).
 
 ### 1. Get the official pack (required)
 
@@ -168,24 +168,39 @@ python -m uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000.
 
-**Reviewer PINs (PIN only, no names).** Set up the PINs before a demo (4 to 8 digits; asked twice, never
-shown):
-```
-python FULL_CODE/scripts/add_reviewer.py --add
-python FULL_CODE/scripts/add_reviewer.py --list
-```
-- The list is kept in `outputs/reviewers.json`, which is not in git: a random id per PIN (`R-3f9a1c`) and the
-  PIN as a salted PBKDF2-SHA256 hash. No name is asked, stored, shown or logged anywhere.
-- With a list, every staff page needs a sign-in with a PIN (`/login`). It ends when the browser closes, after
-  30 minutes with no click, or with the 🔒 Lock button (top right). Approving, saving Hindi,
-  editing the source and making a family link need the PIN again. 5 wrong PINs from one browser lock PIN
-  entry for 5 minutes; 30 wrong PINs from all browsers together lock it for everyone (guessing).
-- Without a list (a fresh clone), the app runs in demo mode on this computer only, with no PIN; the review page
-  says so.
+**The flow.** 1 **Sign in** (always the first page) → 2 **Upload** the summary (PDF, TXT, MD or JSON, or paste the
+text) and choose the patient's language (English by default, Hindi or Telugu) → 3 **Review and approve** with your
+own PIN → 4 the **fridge sheet**, week timetable and voice in that language.
+
+**Staff accounts (made by the admin).** Each doctor or nurse has a username and password to sign in, and their
+own approval PIN (4 to 8 digits).
+- **First start, on this computer:** with no accounts, the login page opens `/setup` to make the first admin
+  account. That page answers only on this computer and only until the first account exists.
+- **The admin page** (`/admin`, the "Accounts" button top right): add or remove doctors, nurses and admins.
+  Adding or removing needs the admin's own PIN. The last admin cannot be removed.
+- **Stored as hashes only** in `outputs/accounts.json` (not in git): username, role, and salted PBKDF2-SHA256
+  hashes of the password and the PIN. Approvals and logs record a random account id (`U-3f9a1c`), never a
+  password or PIN.
+- **Sign-in** ends when the browser closes, after 30 minutes with no click, or with "Sign out" (top right).
+  5 wrong passwords or PINs from one browser lock entry for 5 minutes; 30 from all browsers together lock it
+  for everyone (guessing). An approval, a Hindi correction, a source edit and a family link need the signed-in
+  person's own PIN: another person's PIN is refused.
+- **On Render** (whose free disk is wiped on every restart): the admin page shows a `CARESETU_ACCOUNTS` value
+  (hashes only) to paste into the service's environment settings; it is loaded at every start. For the very
+  first admin there, run `python FULL_CODE/scripts/add_account.py --add` and then `--export` on your computer.
+- `CARESETU_DEMO=1` with no accounts (used by the automated tests): this computer only, no sign-in or PIN.
+
+**Uploads.** PDFs are read with PyMuPDF: every page's text in reading order, and ruled tables as rows.
+- **Checked:** 400 pack summaries turned into PDFs give exactly the same care plan as their text. On 100 PDFs
+  whose long lines wrap (like a document saved from Word), the facts were the same in 97. In the other 3 the
+  plan was flagged for review; no fact changed without a flag.
+- **Refused, never guessed:** a scanned or photographed page, a page holding a large picture (a scanned table
+  could hide a medicine), a password-protected PDF, and files over 5 MB. There is no OCR: it can misread a dose.
+- **JSON:** one summary, as `{"text": "..."}`.
 
 **Family link, QR and voice: one button.** On the approved sheet, the card "Family link, QR code and voice"
-makes the link, prints its QR code and makes the voice in Hindi and English (ElevenLabs, voice George) in the
-same press, after the reviewer PIN and the consent tick. Each voice file is made once per plan; pressing again
+makes the link, prints its QR code and makes the voice in the patient's language and English (ElevenLabs, voice
+George; Telugu with the eleven_v3 model) in the same press, after the reviewer PIN and the consent tick. Each voice file is made once per plan; pressing again
 costs nothing. If ElevenLabs refuses (credits used up, key refused), the link still works and the card says
 why, with the credits left and needed. The family link plays only the ElevenLabs voice, never the phone's own
 voice or the offline one.
@@ -199,7 +214,7 @@ voice or the offline one.
 the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approvals and reviewer Hindi to
 `outputs/demo_backup/` (nothing is deleted), so every plan starts locked again.
 
-1. **Load a summary.** Pick a pack summary id, open a random sample, or paste any summary.
+1. **Upload a summary** and choose the patient's language (English, Hindi or Telugu).
 2. **Review.** The source and the plan are shown side by side. Every flag says what the engine was unsure of and
    why. If the offline translator made any Hindi line, a box lists each one next to its English, in an edit
    box: a wrong line is corrected there. A Hindi line still in English can be translated by the reviewer once.
@@ -208,11 +223,12 @@ the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approva
    `outputs/hindi_memory.json` (Hindi script only; every number must match the English) and reused for later
    summaries. The reviewer can also correct the source text and run the engine again; this is logged and the
    new plan is reviewed again.
-3. **Approve.** Tick every flagged item and the final check box, and type the reviewer PIN.
+3. **Approve.** Tick every flagged item and the final check box, and type your own approval PIN. The fridge
+   sheet then opens in the patient's language.
    Approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text. Every approval,
    edit, Hindi correction and refused PIN is appended to `outputs/approvals_log.jsonl`; a PIN is never
    written there. A change to the Hindi withdraws the approval: the plan must be approved again.
-4. **Print.** The fridge sheet unlocks in Hindi or English: warning signs, medicines, stops, visits, and the
+4. **Print.** The fridge sheet unlocks in English, Hindi or Telugu: warning signs, medicines, stops, visits, and the
    hospital's emergency phone number when the summary gives one. "Print / Save as PDF" prints page 1 (the
    sheet) and a back page with the home advice; "Print the 1-page sheet only" leaves the back page out.
    "Listen" reads the plan aloud with the browser's own voice; if the computer has no Hindi voice, the page
@@ -326,10 +342,10 @@ These are honest limits of a hackathon tool built on synthetic data:
 - **Hindi review.** The Hindi has been checked by automatic tests and the official translation checks, not
   by a native-speaking clinician. A printable checking sheet for a Hindi reader is ready
   (`python FULL_CODE/scripts/hindi_check_sheet.py`); it has not been filled in yet.
-- **Approval is a demo safeguard, not hospital sign-in.** A reviewer list with hashed PINs decides who may
-  approve. But there are no accounts or sessions, the PIN is sent with each form over plain HTTP on this
-  computer, and anyone who can change the files in `outputs/` can change the list or the log. A hospital
-  would need real sign-in (for example its own staff login), HTTPS and a tamper-proof audit store.
+- **Sign-in is a demo-grade safeguard.** Accounts have hashed passwords and PINs, signed session cookies and
+  lockouts. But on this computer the forms go over plain HTTP (Render serves HTTPS), and anyone who can change
+  the files in `outputs/` can change the accounts or the log. A hospital would need its own staff login (single
+  sign-on), HTTPS everywhere and a tamper-proof audit store.
 - **Translator licence.** It is non-commercial (CC-BY-NC 4.0). A real deployment would need a model with a
   commercial licence.
 - **Hindi audio.** ElevenLabs is a cloud service: the plan's medical text (never the name or ids) leaves the
@@ -381,7 +397,8 @@ the Render address).
 | FastAPI | MIT | web app |
 | Starlette, uvicorn | BSD-3-Clause | web app server |
 | Jinja2 | BSD-3-Clause | web page templates |
-| python-multipart | Apache-2.0 | web forms |
+| python-multipart | Apache-2.0 | web forms and file uploads |
+| PyMuPDF 1.28.2 | AGPL-3.0 (or Artifex commercial licence) | reading uploaded PDFs |
 | pydantic | MIT | FastAPI request checks |
 | httpx | BSD-3-Clause | tests of the web app |
 | pytest, ruff | MIT | tests and lint |

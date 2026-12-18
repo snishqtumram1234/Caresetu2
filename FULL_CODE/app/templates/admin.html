@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Accounts · CareSetu{% endblock %}
+{% block content %}
+<h1>Staff accounts</h1>
+<p class="lede">Doctors and nurses sign in with a username and password, and approve a care plan with their own PIN.
+Passwords and PINs are stored only as salted hashes: nobody, not even the admin, can see them again.</p>
+{% if message %}<p class="banner {{ message_kind }}" role="alert">{{ message }}</p>{% endif %}
+<div class="cols">
+  <section class="card">
+    <h2>Accounts ({{ people|length }})</h2>
+    <table class="acctable">
+      <thead><tr><th>Username</th><th>Role</th><th>Made</th><th></th></tr></thead>
+      <tbody>
+      {% for uid, p in people %}<tr>
+        <td><b>{{ p.username }}</b>{% if uid == me %} <span class="muted">(you)</span>{% endif %}</td>
+        <td>{{ p.role }}</td><td>{{ p.created }}</td>
+        <td>{% if uid != me %}<form method="post" action="/admin/remove" class="inlineform">
+          <input type="hidden" name="account" value="{{ uid }}">
+          <input type="password" class="inp pinsmall" name="admin_pin" inputmode="numeric" maxlength="8" placeholder="your PIN" required aria-label="Your admin PIN">
+          <button type="submit" class="sec">Remove</button></form>{% endif %}</td>
+      </tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <form class="card" method="post" action="/admin/add" autocomplete="off">
+    <h2>Add a doctor or nurse</h2>
+    <label class="lbl" for="username">Username</label>
+    <input id="username" class="inp" name="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="e.g. dr.rao" required>
+    <label class="lbl" for="role">Role</label>
+    <select id="role" class="inp" name="role"><option value="doctor">Doctor</option><option value="nurse">Nurse</option><option value="admin">Admin</option></select>
+    <label class="lbl" for="password">Password (at least 8 characters)</label>
+    <input id="password" class="inp" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <label class="lbl" for="pin">Their approval PIN (4 to 8 digits)</label>
+    <input id="pin" class="inp" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required>
+    <label class="lbl" for="admin_pin">Your own PIN (to confirm)</label>
+    <input id="admin_pin" class="inp" name="admin_pin" type="password" inputmode="numeric" maxlength="8" required>
+    <div class="actions"><button type="submit">Add account</button></div>
+  </form>
+</div>
+<section class="card">
+  <h2>Keep these accounts on a server that restarts (Render)</h2>
+  <p class="small">Render's free plan forgets files on every restart, so accounts added here would be lost. Copy this
+  value into Render → your service → Environment as <code>CARESETU_ACCOUNTS</code>; the accounts in it are loaded at
+  every start. It holds hashes only (no password or PIN). Copy it again after adding or removing an account.</p>
+  <textarea class="inp" rows="3" readonly onclick="this.select()">{{ export }}</textarea>
+</section>
+{% endblock %}

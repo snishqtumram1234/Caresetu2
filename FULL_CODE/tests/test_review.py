@@ -7,9 +7,10 @@ import json
 import pytest
 
 pytest.importorskip("fastapi")
+from _staff import sign_in  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import main, reviewers  # noqa: E402
+from app import main  # noqa: E402
 
 TEXT = """DISCHARGE MEDICATIONS:
 1. Tab. Metformin 500 mg BD after food x 1/12
@@ -40,8 +41,7 @@ def approve(client, sid, pin=""):
 
 
 def test_approval_needs_the_reviewer_pin(client):
-    reviewers.add("4821")
-    client.post("/login", data={"pin": "4821"})
+    sign_in(client, pin="4821")
     sid = paste(client)
     for pin in ("  ", "1111"):
         r = approve(client, sid, pin=pin)
@@ -99,8 +99,7 @@ def test_edit_and_rerun_makes_a_new_plan_from_the_corrected_text(client):
 
 
 def test_edit_needs_the_reviewer_pin(client):
-    reviewers.add("4821")
-    client.post("/login", data={"pin": "4821"})
+    sign_in(client, pin="4821")
     sid = paste(client)
     for pin in ("", "1111"):
         r = client.post(f"/review/{sid}/edit", data={"text": TEXT, "pin": pin}, follow_redirects=False)

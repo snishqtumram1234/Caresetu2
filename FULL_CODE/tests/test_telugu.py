@@ -1,5 +1,5 @@
-"""Telugu (draft): writer_te, speech_te and the screens behind the CARESETU_TELUGU switch. Off by default:
-then nothing on any screen, link or voice changes. No test calls ElevenLabs (conftest + the fakes here)."""
+"""Telugu: writer_te, speech_te and the screens. On unless the server starts with CARESETU_TELUGU=0; off,
+nothing on any screen, link or voice offers Telugu. No test calls ElevenLabs (conftest + the fakes here)."""
 
 from __future__ import annotations
 
@@ -20,49 +20,49 @@ ORIGINAL_ELEVEN = audio._eleven  # taken before conftest swaps it for a guard
 
 
 @pytest.fixture()
-def telugu(monkeypatch):
-    monkeypatch.setenv("CARESETU_TELUGU", "1")
+def telugu_off(monkeypatch):
+    monkeypatch.setenv("CARESETU_TELUGU", "0")
 
 
 @pytest.fixture(autouse=True)
-def _switch_off_by_default(monkeypatch):
+def _switch_as_by_default(monkeypatch):
     monkeypatch.delenv("CARESETU_TELUGU", raising=False)
 
 
 # ------------------------------------------------------------------------------------------- the switch
 
 
-def test_switched_off_nothing_changes(client, cloud):
-    sid = paste_and_approve(client)
-    assert main._lang("te") == "hi" and main._langs() == ("hi", "en")
+def test_switched_off_nothing_changes(client, cloud, telugu_off):
+    sid = paste_and_approve(client, lang="te")  # asked for Telugu while it is off: Hindi
+    assert main._lang("te") == "hi" and main._langs(sid) == ("hi", "en")
     page = client.get(f"/sheet/{sid}?lang=te").text
-    assert '<article class="sheet" lang="hi">' in page and "తెలుగు" not in page and "Telugu draft" not in page
+    assert '<article class="sheet" lang="hi">' in page and "తెలుగు" not in page
     assert "Telugu" not in client.get(f"/review/{sid}").text
     r, page = press(client, sid)
     assert [lang for lang, _t in cloud] == ["hi", "en"] and "Voice made in Hindi and English" in page
 
 
-def test_telugu_sheet_and_week_with_the_switch_on(client, telugu):
-    sid = paste_and_approve(client)
-    page = client.get(f"/sheet/{sid}?lang=te").text
+def test_telugu_sheet_and_week(client):
+    sid = paste_and_approve(client, lang="te")
+    page = client.get(f"/sheet/{sid}").text  # the patient's language: Telugu
     assert '<article class="sheet" lang="te">' in page
-    assert "Telugu draft: not yet checked by a Telugu reader" in page  # always said on the Telugu sheet
+    assert "Telugu draft" not in page  # checked by a Telugu reader: no draft banner
     assert "నా మందులు" in page and "వీటిలో ఏది జరిగినా వెంటనే ఆసుపత్రికి వెళ్లండి" in page
     assert "Cefuroxime" in page  # drug names stay as printed on the strip
     assert (
-        "5 line(s) stay in English" in page
+        "5 line(s) of this Telugu sheet stay in English" in page
     )  # the demo's free-form sentences: kept and counted, never guessed
     week = client.get(f"/week/{sid}?lang=te").text
     assert '<article class="sheet" lang="te">' in week and "నా వారం" in week
-    assert "Fridge sheet (Telugu, draft)" in client.get(f"/review/{sid}").text
+    assert "Fridge sheet (Telugu, the patient's language)" in client.get(f"/review/{sid}").text
 
 
-def test_one_press_makes_the_telugu_voice_too(client, cloud, telugu):
-    sid = paste_and_approve(client)
+def test_one_press_makes_the_telugu_and_english_voice(client, cloud):
+    sid = paste_and_approve(client, lang="te")
     r, page = press(client, sid)
-    assert [lang for lang, _t in cloud] == ["hi", "en", "te"]
-    assert "Voice made in Hindi and English and Telugu" in page and "తెలుగు (Telugu, draft) voice" in page
-    te = cloud[2][1]
+    assert [lang for lang, _t in cloud] == ["te", "en"]
+    assert "Voice made in Telugu and English" in page and "తెలుగు (Telugu) voice" in page
+    te = cloud[0][1]
     assert "Sunita" not in te and "Rao" not in te and "Cefuroxime" in te
     assert "ఐదు వందలు మిల్లీగ్రాములు" in te and "నూట ఎనభై రోజుల పాటు" in te
     assert not any(c.isdigit() for c in speech_te._CODE_RE.sub("", te))  # only codes such as D3 keep digits

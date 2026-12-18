@@ -20,7 +20,7 @@ Follow up -
 """
 
 
-R: dict = {}  # demo mode (no PIN list): an approval needs only the ticks; PIN access: test_reviewers
+R: dict = {}  # demo mode (no accounts): an approval needs only the ticks; sign-in and PINs: test_accounts
 
 
 @pytest.fixture()
@@ -49,9 +49,14 @@ def test_unknown_bracket_instruction_is_flagged_not_dropped(client):
     assert any("BBF" in t for t in texts)
 
 
-def test_index(client):
+def test_index_is_the_upload_page(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Paste a summary" in r.text
+    assert r.status_code == 200 and "Upload a discharge summary" in r.text
+    assert 'action="/upload"' in r.text and 'enctype="multipart/form-data"' in r.text
+    assert 'accept=".pdf,.txt,.md,.json"' in r.text
+    assert (
+        'value="en" checked' in r.text and 'value="hi"' in r.text and 'value="te"' in r.text
+    )  # English first
 
 
 def test_review_shows_medicines_and_source(client):
@@ -147,7 +152,7 @@ def test_samples_slider_shows_ten_random_summaries(client):
     assert r.text.count('class="slide"') == 10
     assert "Plain-English plan" in r.text and "Hindi plan" in r.text
     assert r.text == client.get("/samples?n=10&seed=7").text  # same seed, same set
-    assert "/samples?n=10" in client.get("/").text
+    assert "/samples?n=10" not in client.get("/").text  # page 2 is the upload page only
 
 
 NOTES_PASTE = """Investigations:

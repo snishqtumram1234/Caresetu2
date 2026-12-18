@@ -10,14 +10,17 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def _no_real_reviewer_list(monkeypatch, tmp_path):
-    """Tests never read the real outputs/reviewers.json: demo mode unless a test writes its own list."""
+def _no_real_accounts(monkeypatch, tmp_path):
+    """Tests never read the real outputs/accounts.json. Demo mode (CARESETU_DEMO=1: this computer, no sign-in)
+    unless a test makes an account (tests/_staff.py) or turns demo mode off (test_accounts.py)."""
     try:
-        from app import reviewers
+        from app import accounts
     except ImportError:  # fastapi not installed: the app tests are skipped anyway
         return
-    monkeypatch.setattr(reviewers, "REVIEWERS_PATH", tmp_path / "reviewers.json")
-    reviewers._FAILS.clear()
+    monkeypatch.setattr(accounts, "ACCOUNTS_PATH", tmp_path / "accounts.json")
+    monkeypatch.setenv("CARESETU_DEMO", "1")
+    monkeypatch.delenv("CARESETU_ACCOUNTS", raising=False)
+    accounts._FAILS.clear()
 
 
 @pytest.fixture(autouse=True)

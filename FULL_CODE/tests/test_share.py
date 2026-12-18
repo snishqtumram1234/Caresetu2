@@ -10,9 +10,10 @@ import re
 import pytest
 
 pytest.importorskip("fastapi")
+from _staff import sign_in  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import audio, main, reviewers, share  # noqa: E402
+from app import accounts, audio, main, share  # noqa: E402
 from caresetu import config  # noqa: E402
 
 # the demo summary with a standard header, so that the engine reads the age (42) and the admission year (2026)
@@ -72,8 +73,7 @@ def test_link_needs_an_approved_plan_and_the_reviewer_pin(client):
     sid = r.headers["location"].rsplit("/", 1)[1]
     assert act(client, sid, "create").headers["location"].endswith("share=not-approved")
     sid = approved_sid(client)
-    reviewers.add("2580")
-    client.post("/login", data={"pin": "2580"})
+    sign_in(client, pin="2580")
     assert act(client, sid, "create", pin="1111").headers["location"].endswith("share=reviewer-pin")
     assert act(client, sid, "create", pin="").headers["location"].endswith("share=reviewer-pin")
     assert share.for_summary(sid, main._sha(main._text(sid))) is None
@@ -288,51 +288,49 @@ def test_a_tunnel_or_proxy_is_never_this_computer(client):
         assert r.status_code == 403, header
 
 
-def test_hosted_server_staff_pages_need_the_pin_sign_in(client, monkeypatch):
+def test_hosted_server_staff_pages_need_the_sign_in(client, monkeypatch):
     sid = approved_sid(client)
     act(client, sid, "create")
     token = token_of(sid)
-    reviewers.from_env("2580")  # the CARESETU_REVIEWERS secret on Render
+    accounts.add("admin", "admin-pass-1", "admin", "1111")
+    assert accounts.from_env(accounts.export()) == 0  # the CARESETU_ACCOUNTS secret on Render: already here
+    accounts.add("dr.rao", "rao-pass-12", "doctor", "2580")
     visitor = TestClient(main.app, client=("203.0.113.9", 50000))
     xff = {"X-Forwarded-For": "203.0.113.9"}
-    for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples", f"/audio/{sid}"):
+    for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples", f"/audio/{sid}", "/admin"):
         r = visitor.get(path, headers=xff, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("/login"), path
-    visitor.post("/login", data={"pin": "1111"}, headers=xff)
+    visitor.post(
+        "/login", data={"username": "dr.rao", "password": "2580"}, headers=xff
+    )  # a PIN is no password
     assert visitor.get("/", headers=xff, follow_redirects=False).status_code == 303
-    visitor.post("/login", data={"pin": "2580"}, headers=xff)
+    visitor.post("/login", data={"username": "dr.rao", "password": "rao-pass-12"}, headers=xff)
     for path in ("/", f"/review/{sid}", f"/sheet/{sid}", "/samples"):
         assert visitor.get(path, headers=xff).status_code == 200, path
+    assert visitor.get("/admin", headers=xff).status_code == 403  # a doctor is not an admin
     # the family link and the style files need no staff password
     assert visitor.get(f"/f/{token}").status_code == 200
     assert visitor.get("/static/style.css").status_code == 200
 
 
-def test_reviewers_from_the_server_secret(client):
-    assert reviewers.from_env("Dr. Rao=2580; 7391; bad entry; Dr. X=12") == 2  # names are ignored
-    assert reviewers.check("2580")[1] == "" and reviewers.check("7391")[1] == ""
-    assert reviewers.check("12")[0] is None  # a PIN must be 4-8 digits
-    text = reviewers.REVIEWERS_PATH.read_text(encoding="utf-8")
-    assert "2580" not in text and "7391" not in text and "Rao" not in text  # only hashes, no names
-    assert reviewers.from_env("Dr. Rao=2580") == 0  # restart: nothing changes
-    assert reviewers.from_env("1111") == 1  # a new PIN in the secret
-    assert reviewers.check("1111")[1] == ""
-
-
-def test_guessing_pins_from_many_addresses_is_capped(client):
-    reviewers.add("2580")
-    for i in range(reviewers.MAX_FAILS_ALL):
-        reviewers.check("0000", f"10.0.0.{i}")
-    assert reviewers.check("2580", "10.9.9.9") == (None, "locked")
+def test_guessing_passwords_from_many_addresses_is_capped(client):
+    accounts.add("dr.rao", "rao-pass-12", "doctor", "2580")
+    for i in range(accounts.MAX_FAILS_ALL):
+        accounts.sign_in("dr.rao", "guess", f"10.0.0.{i}")
+    assert accounts.sign_in("dr.rao", "rao-pass-12", "10.9.9.9") == (None, "locked")
 
 
 def test_a_faked_forwarded_address_does_not_dodge_the_lock(client):
-    reviewers.from_env("2580")
-    for i in range(reviewers.MAX_FAILS):
-        client.post("/login", data={"pin": "0000"}, headers={"X-Forwarded-For": f"1.1.1.{i}, 203.0.113.9"})
+    accounts.add("dr.rao", "rao-pass-12", "doctor", "2580")
+    for i in range(accounts.MAX_FAILS):
+        client.post(
+            "/login",
+            data={"username": "dr.rao", "password": "guess"},
+            headers={"X-Forwarded-For": f"1.1.1.{i}, 203.0.113.9"},
+        )
     r = client.post(
         "/login",
-        data={"pin": "2580"},
+        data={"username": "dr.rao", "password": "rao-pass-12"},
         headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.9"},
         follow_redirects=False,
     )

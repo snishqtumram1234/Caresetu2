@@ -7,9 +7,10 @@ import json
 import pytest
 
 pytest.importorskip("fastapi")
+from _staff import sign_in  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import main, reviewers  # noqa: E402
+from app import main  # noqa: E402
 from caresetu import phrases_hi as P  # noqa: E402
 from caresetu.pipeline import process  # noqa: E402
 
@@ -98,8 +99,7 @@ def test_hindi_must_be_in_hindi_script_and_needs_the_pin(client):
     sid = paste(client)
     r = client.post(f"/review/{sid}/hindi", data={"en_0": NEW_ADVICE, "hi_0": "weigh daily"})
     assert NEW_ADVICE in main.untranslated(sid)
-    reviewers.add("4821")
-    client.post("/login", data={"pin": "4821"})
+    sign_in(client, pin="4821")
     r = client.post(f"/review/{sid}/hindi", data={"pin": " ", "en_0": NEW_ADVICE, "hi_0": "रोज़ शुगर जाँचें"})
     assert NEW_ADVICE in main.untranslated(sid)
     assert r.status_code == 200

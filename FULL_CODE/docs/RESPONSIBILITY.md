@@ -14,9 +14,10 @@ patient receives. **This is not medical advice.** All data in this project is sy
    "I have compared every medicine, dose, stop and date below with the source summary".
 3. Only then do the fridge sheet and the week timetable unlock. Before that they show
    "NOT YET APPROVED" and no medicine content. The printed sheet carries the approval stamp.
-4. Only a listed reviewer with the right PIN can approve, save Hindi or edit the source
-   (`scripts/add_reviewer.py`; PINs stored as salted hashes; 5 wrong PINs lock the name for 5 minutes). With no
-   list, the app runs in a clearly labelled demo mode.
+4. Only a signed-in doctor or nurse, with an account the admin made, can open the staff pages; approving,
+   saving Hindi or editing the source needs that person's own PIN (passwords and PINs stored as salted hashes;
+   5 wrong tries lock entry for 5 minutes). With no account, the staff pages are closed except for the
+   first-start page on the computer running the app.
 5. Every Hindi line made by the offline translator is shown next to its English in an edit box. The reviewer
    corrects a wrong line there; the correction is saved with their name and the machine line it replaced, used
    from then on, and the plan must be approved again.
@@ -80,6 +81,6 @@ that do not look like the pack.
   lines on the 2,000 sheets), each with its English and right / wrong / hard to understand boxes. Not filled
   in yet.
 - Readability is a Flesch-Kincaid estimate of the English text, not a test with patients.
-- The reviewer PIN is a demo safeguard: no accounts or sessions, plain HTTP on this computer, and the list and
-  the log are ordinary files. A real deployment needs the hospital's own sign-in, HTTPS and a tamper-proof
+- Sign-in is a demo-grade safeguard: hashed passwords and PINs, signed sessions and lockouts, but plain HTTP
+  on this computer, and the accounts and the log are ordinary files. A real deployment needs the hospital's own sign-in, HTTPS and a tamper-proof
   audit store, which are outside this challenge.
