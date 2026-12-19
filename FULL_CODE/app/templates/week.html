@@ -8,7 +8,7 @@
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
   <a class="btn sec" href="/sheet/{{ sid }}?lang={{ lang }}">← {{ ui.title }}</a>
-  <span class="seg" role="group" aria-label="Language"><a href="/week/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/week/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a>{% if telugu_on() %}<a href="/week/{{ sid }}?lang=te" class="{{ 'on' if lang == 'te' else '' }}" lang="te">తెలుగు</a>{% endif %}</span>
+  <span class="seg" role="group" aria-label="Language">{% for lg in langs %}<a href="/week/{{ sid }}?lang={{ lg }}" class="{{ 'on' if lang == lg else '' }}" lang="{{ lg }}" {% if lang == lg %}aria-current="true"{% endif %}>{{ LANG_WORDS[lg] }}</a>{% endfor %}</span>
 </div>
 <p class="weeknote no-print" lang="en">Tick boxes are for a pen on the printout. Ticks on screen are not saved, so none can be marked here: this keeps the printed page the only record.</p>
 <div class="paper"><article class="sheet" lang="{{ lang }}">

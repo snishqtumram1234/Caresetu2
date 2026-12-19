@@ -20,10 +20,11 @@ guessed, and a doctor or nurse approves it with their PIN before anything is pri
   </details>
 
   <h2><span class="n">2</span> The patient's language</h2>
-  <p class="small muted">The fridge sheet, the week timetable and the voice are made in this language.</p>
+  <p class="small muted">The fridge sheet, the week timetable and the voice are made in English, which is always
+    included, and in the language chosen here. No other language is made.</p>
   <div class="langpick" role="radiogroup" aria-label="Patient's language">
-    <label><input type="radio" name="lang" value="en" checked> <span>English</span></label>
-    <label lang="hi"><input type="radio" name="lang" value="hi"> <span>हिंदी <small lang="en">Hindi</small></span></label>
+    <label class="fixed" title="Always included"><input type="checkbox" checked disabled> <span>English <small>always included</small></span></label>
+    <label lang="hi"><input type="radio" name="lang" value="hi" checked required> <span>हिंदी <small lang="en">Hindi</small></span></label>
     {% if telugu %}<label lang="te"><input type="radio" name="lang" value="te"> <span>తెలుగు <small lang="en">Telugu</small></span></label>{% endif %}
   </div>
 

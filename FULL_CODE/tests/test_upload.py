@@ -122,7 +122,7 @@ def approve(client, sid):
     return client.post(f"/review/{sid}/approve", data={**keys, "plan": "on"}, follow_redirects=False)
 
 
-@pytest.mark.parametrize(("lang", "word"), [("en", "My medicines"), ("hi", "मेरी दवाइयाँ"), ("te", "నా మందులు")])
+@pytest.mark.parametrize(("lang", "word"), [("hi", "मेरी दवाइयाँ"), ("te", "నా మందులు")])
 def test_upload_then_approve_opens_the_sheet_in_the_chosen_language(client, lang, word):
     r = upload(client, lang)
     assert r.status_code == 303 and r.headers["location"].startswith("/review/PASTED-")
@@ -139,10 +139,31 @@ def test_upload_then_approve_opens_the_sheet_in_the_chosen_language(client, lang
     assert '"action": "upload"' in main.APPROVAL_LOG.read_text(encoding="utf-8")
 
 
-def test_english_is_the_default_language(client):
-    r = upload(client)
-    assert main.pref_lang(r.headers["location"].rsplit("/", 1)[1]) == "en"
-    assert main.pref_lang("H2S-ANYPACKID") == "en"
+def test_english_is_always_given_and_hindi_is_the_default(client):
+    page = client.get("/").text
+    assert 'value="en"' not in page and "always included" in page  # English is not a choice: always there
+    assert 'name="lang" value="hi" checked' in page
+    for lang in (None, "en", "xx"):  # nothing chosen, or a value the page never sends
+        sid = upload(client, lang).headers["location"].rsplit("/", 1)[1]
+        assert main.pref_lang(sid) == "hi" and main._langs(sid) == ("hi", "en")
+    assert main.pref_lang("H2S-ANYPACKID") == "hi"
+
+
+@pytest.mark.parametrize(("lang", "other"), [("hi", "te"), ("te", "hi")])
+def test_only_english_and_the_chosen_language_are_offered(client, lang, other):
+    sid = upload(client, lang).headers["location"].rsplit("/", 1)[1]
+    approve(client, sid)
+    review = client.get(f"/review/{sid}").text
+    sheet = client.get(f"/sheet/{sid}").text
+    week = client.get(f"/week/{sid}").text
+    for page in (review, sheet, week):
+        assert f"?lang={other}" not in page  # no link to the third language anywhere
+    for page in (sheet, week):
+        assert f"?lang={lang}" in page and "?lang=en" in page  # the two languages of this plan
+    # asked for the third language anyway: the patient's language is shown instead
+    assert f'<article class="sheet" lang="{lang}">' in client.get(f"/sheet/{sid}?lang={other}").text
+    assert f'<article class="sheet" lang="{lang}">' in client.get(f"/week/{sid}?lang={other}").text
+    assert '<article class="sheet" lang="en">' in client.get(f"/sheet/{sid}?lang=en").text
 
 
 def test_a_pdf_upload_and_pasted_text_build_the_same_plan(client):
@@ -167,8 +188,13 @@ def test_the_voice_is_made_in_the_patients_language_and_english(client, cloud):
     sid = upload(client, "te").headers["location"].rsplit("/", 1)[1]
     approve(client, sid)
     press(client, sid)
-    assert [lg for lg, _t in cloud] == ["te", "en"]
-    assert main._langs(upload(client, "en").headers["location"].rsplit("/", 1)[1]) == ("en",)  # English: one
+    assert [lg for lg, _t in cloud] == ["te", "en"]  # Telugu and English only: no Hindi credits spent
+    cloud.clear()
+    sid = upload(client, "hi").headers["location"].rsplit("/", 1)[1]
+    approve(client, sid)
+    press(client, sid)
+    # Hindi only now: the English voice of this same text was made above and is reused; no Telugu
+    assert [lg for lg, _t in cloud] == ["hi"]
 
 
 def test_telugu_can_be_switched_off(client, monkeypatch):

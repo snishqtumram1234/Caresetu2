@@ -24,7 +24,7 @@
 <div class="toolbar no-print">
   <button onclick="window.print()">{{ ui.print }}</button>
   {% if speech_text %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
-  <span class="seg" role="group" aria-label="Language"><a href="/sheet/{{ sid }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>English</a><a href="/sheet/{{ sid }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi" {% if lang == 'hi' %}aria-current="true"{% endif %}>हिंदी</a>{% if telugu_on() %}<a href="/sheet/{{ sid }}?lang=te" class="{{ 'on' if lang == 'te' else '' }}" lang="te" {% if lang == 'te' %}aria-current="true"{% endif %}>తెలుగు</a>{% endif %}</span>
+  <span class="seg" role="group" aria-label="Language">{% for lg in langs %}<a href="/sheet/{{ sid }}?lang={{ lg }}" class="{{ 'on' if lang == lg else '' }}" lang="{{ lg }}" {% if lang == lg %}aria-current="true"{% endif %}>{{ LANG_WORDS[lg] }}</a>{% endfor %}</span>
   <a class="btn sec" href="/week/{{ sid }}?lang={{ lang }}">{{ ui.week }}</a>
   <span id="fitnote" class="small muted" lang="en"></span>
 </div>
@@ -34,7 +34,7 @@
   <button onclick="window.print()">{{ ui.print }}</button>
   {% if speech_text and mode != 'family' %}<button id="speak" class="sec">{{ ui.listen }}</button>{% endif %}
   {% if mode == 'family' %}
-  <span class="seg" role="group" aria-label="Language"><a href="/f/{{ token }}?lang=en" class="{{ 'on' if lang == 'en' else '' }}" lang="en">English</a><a href="/f/{{ token }}?lang=hi" class="{{ 'on' if lang == 'hi' else '' }}" lang="hi">हिंदी</a>{% if telugu_on() %}<a href="/f/{{ token }}?lang=te" class="{{ 'on' if lang == 'te' else '' }}" lang="te">తెలుగు</a>{% endif %}</span>
+  <span class="seg" role="group" aria-label="Language">{% for lg in langs %}<a href="/f/{{ token }}?lang={{ lg }}" class="{{ 'on' if lang == lg else '' }}" lang="{{ lg }}" {% if lang == lg %}aria-current="true"{% endif %}>{{ LANG_WORDS[lg] }}</a>{% endfor %}</span>
   <a class="btn sec" href="/f/{{ token }}/offline?lang={{ lang }}">{{ ui.save_copy }}</a>
   {% endif %}
 </div>

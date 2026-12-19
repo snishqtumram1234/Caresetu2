@@ -1,5 +1,18 @@
 # STATUS — read this first
 
+## v2.30 (2026-12-19): English always, plus one patient language (Hindi or Telugu)
+
+- Upload page: the patient's language is Hindi (default) or Telugu. English is no longer a choice: it is always
+  included (shown as a fixed, ticked "English, always included" box).
+- After approval, the fridge sheet, week page, offline copy, family link and voice exist only in English and the
+  chosen language. The third language is linked nowhere (review page, sheet, week, family page), and asking for it
+  in the address shows the patient's language instead. The voice is made in those two languages only, so no
+  ElevenLabs credits go to the third (tested: a Telugu plan makes Telugu + English, a Hindi plan Hindi + English).
+- A pack id opened from /samples (no language chosen) is Hindi + English, as before.
+- Tests: 971 passed (new: English always given and Hindi the default; only the plan's two languages are offered).
+  In this session's sandbox the readability library needs NLTK_DATA pointed at the app's private AppData copy of
+  nltk_data; this is the test machine, not the code.
+
 ## v2.29 (2026-12-19): new flow: sign in -> upload + language -> approve with your PIN -> sheet
 
 - **Page 1, sign in (always first):** username and password. Accounts (doctor, nurse, admin) are made by the
@@ -9,7 +22,7 @@
   on the admin page and made by `scripts/add_account.py --export`. The PIN-only list (reviewers.py,
   add_reviewer.py, `CARESETU_REVIEWERS`) is removed.
 - **Page 2, upload:** PDF (PyMuPDF 1.28.2: text in reading order, ruled tables as "| a | b |" rows), TXT, MD or
-  JSON, or pasted text; the patient's language: English (default), Hindi or Telugu. A scanned page, a large
+  JSON, or pasted text; the patient's language: English (default), Hindi or Telugu (changed in v2.30). A scanned page, a large
   picture, a password-protected PDF or a file over 5 MB is refused with a reason; no OCR.
   - 400 pack summaries as PDFs: the same care plan as their text in all 400.
   - 100 PDFs with wrapped lines (A4, like a Word document): the same facts in 97. In the other 3 the plan was

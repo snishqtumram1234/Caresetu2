@@ -1,6 +1,6 @@
 """CareSetu web app. The flow: 1 sign in (username and password from the admin) -> 2 upload a summary (PDF,
-TXT, MD or JSON) and choose the patient's language (English, Hindi or Telugu) -> 3 review and approve with
-your PIN -> 4 the fridge sheet, week timetable and voice in that language.
+TXT, MD or JSON) and choose the patient's language (Hindi or Telugu; English is always included) -> 3 review
+and approve with your PIN -> 4 the fridge sheet, week timetable and voice in that language and English only.
 
 Run from FULL_CODE:   uvicorn app.main:app --reload
 Same engine as the submission (caresetu.pipeline.process). No database (demo tool, synthetic data). Staff
@@ -178,6 +178,7 @@ async def _guard(request: Request, call_next):
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["UI"] = views.UI  # the locked notice shows both languages
 templates.env.globals["telugu_on"] = views.telugu_on  # the Telugu draft's links show only when switched on
+templates.env.globals["LANG_WORDS"] = {"en": "English", "hi": "हिंदी", "te": "తెలుగు"}
 templates.env.globals["demo_mode"] = demo_mode  # the stepper names no sign-in or PIN in demo mode
 
 PASTED: dict[str, str] = {}  # id -> pasted summary text
@@ -538,22 +539,24 @@ def open_summary(summary_id: str = Form(...)):
     return RedirectResponse(f"/review/{sid}", status_code=303)
 
 
-LANG_PREF: dict[str, str] = {}  # summary id -> the patient's language chosen at upload (English if none)
+LANG_PREF: dict[str, str] = {}  # summary id -> the patient's language chosen at upload: Hindi or Telugu
 
 
 def pref_lang(sid: str) -> str:
-    return LANG_PREF.get(sid, "en")
+    """The patient's language: Hindi or Telugu (English is always given as well). Hindi when none was chosen
+    (a pack id), and Hindi again if Telugu is switched off after the upload."""
+    return _lang(LANG_PREF.get(sid, "hi"))
 
 
 def _new_summary(text: str, lang) -> str:
     sid = f"PASTED-{len(PASTED) + 1:04d}"
     PASTED[sid] = text
-    LANG_PREF[sid] = _lang(lang) if lang in ("hi", "te") else "en"
+    LANG_PREF[sid] = _lang(lang) if lang in ("hi", "te") else "hi"
     return sid
 
 
 @app.post("/paste")
-def paste(text: str = Form(...), lang: str = Form("en")):
+def paste(text: str = Form(...), lang: str = Form("hi")):
     problem = summary_text_problem(text)
     if problem:
         return PlainTextResponse(problem, status_code=413 if text.strip() else 400)
@@ -562,7 +565,7 @@ def paste(text: str = Form(...), lang: str = Form("en")):
 
 @app.post("/upload")
 async def upload(
-    file: Annotated[UploadFile | None, File()] = None, text: str = Form(""), lang: str = Form("en")
+    file: Annotated[UploadFile | None, File()] = None, text: str = Form(""), lang: str = Form("hi")
 ):
     """Page 2 -> page 3: read the uploaded file (or the pasted text), keep the language, open the review."""
     back = "/?"
@@ -709,7 +712,6 @@ def edit(sid: str, text: str = Form(...), pin: str = Form("")):
     return RedirectResponse(f"/review/{new}", status_code=303)
 
 
-LANGS = ("hi", "en")
 LANG_NAMES = {"hi": "Hindi", "en": "English", "te": "Telugu"}
 SPEECH = {"hi": speech_hi, "en": speech_en, "te": speech_te}
 
@@ -722,12 +724,16 @@ def _lang(value) -> str:
 
 
 def _langs(sid: str = "") -> tuple[str, ...]:
-    """The voices a family link gets: the patient's language, and English too when that is another one.
-    A summary opened with no chosen language (a pack id) gets Hindi and English, as before."""
-    pref = LANG_PREF.get(sid)
-    if pref is None:
-        return LANGS
-    return (pref,) if pref == "en" else (pref, "en")
+    """The two languages of a plan: the patient's language (Hindi or Telugu, chosen at upload) and English,
+    which is always given. Only these two get a sheet, a week page and a voice: no ElevenLabs credits are
+    spent on a third language."""
+    return (pref_lang(sid), "en")
+
+
+def _plan_lang(sid: str, value) -> str:
+    """A language this plan is shown in: the one asked for if it is one of its two, else the patient's."""
+    lang = _lang(value) if value else ""
+    return lang if lang in _langs(sid) else pref_lang(sid)
 
 
 def _speech(res, lang: str) -> tuple[str, list[str]]:
@@ -801,9 +807,9 @@ def _make_voice(sid: str, res, who: str, consent: bool) -> tuple[str, str]:
 
 
 @app.get("/audio/{sid}")
-def get_audio(sid: str, download: int = 0, lang: str = "hi"):
+def get_audio(sid: str, download: int = 0, lang: str = ""):
     """The audio file, only for an approved plan and only if it was made from today's exact text."""
-    lang = _lang(lang)
+    lang = _plan_lang(sid, lang)
     if not is_approved(sid):
         raise HTTPException(status_code=403, detail="The plan is not approved.")
     found = _audio_file(_result(sid), lang)
@@ -833,7 +839,15 @@ def _speech_text(res, lang: str) -> str:
 def _sheet_ctx(sid: str, lang: str, mode: str):
     res = _result(sid)
     ctx = views.sheet_model(res, lang)
-    ctx.update({"sid": sid, "approved": is_approved(sid), "info": APPROVAL_INFO.get(sid, {}), "mode": mode})
+    ctx.update(
+        {
+            "sid": sid,
+            "approved": is_approved(sid),
+            "info": APPROVAL_INFO.get(sid, {}),
+            "mode": mode,
+            "langs": ("en", pref_lang(sid)),
+        }
+    )
     ctx["speech_text"] = _speech_text(res, lang) if ctx["approved"] else ""
     return res, ctx
 
@@ -899,7 +913,7 @@ def sheet(
     """The fridge sheet: one A4 page with warnings, medicines (morning / afternoon / night columns), stops,
     pending tests, visits and the home advice. Locked until the plan is approved. With no ?lang=, the
     patient's language chosen at upload."""
-    lang = _lang(lang or pref_lang(sid))
+    lang = _plan_lang(sid, lang)
     res, ctx = _sheet_ctx(sid, lang, "staff")
     approved = ctx["approved"]
     ctx["reading"] = views.reading_level(res.line)
@@ -913,7 +927,7 @@ async def share_link(request: Request, sid: str):
     it sets the family PIN to the discharge day and month (DDMM) and makes the voice (Hindi + English,
     ElevenLabs) when the consent box is ticked. The family PIN is never logged."""
     form = await request.form()
-    lang = _lang(form.get("lang"))
+    lang = _plan_lang(sid, form.get("lang"))
     back = f"/sheet/{sid}?lang={lang}&share="
     if not is_approved(sid):
         return RedirectResponse(back + "not-approved", 303)
@@ -974,9 +988,9 @@ def _offline_response(request: Request, sid: str, lang: str, with_audio: bool = 
 
 
 @app.get("/sheet/{sid}/offline")
-def sheet_offline(request: Request, sid: str, lang: str = "hi"):
+def sheet_offline(request: Request, sid: str, lang: str = ""):
     """The offline copy, for staff to send when there is no Wi-Fi. Approved plans only."""
-    lang = _lang(lang)
+    lang = _plan_lang(sid, lang)
     if not is_approved(sid):
         raise HTTPException(status_code=403, detail="The plan is not approved.")
     return _offline_response(request, sid, lang)
@@ -996,7 +1010,9 @@ def _family_sid(token: str) -> str | None:
     return sid if same and is_approved(sid) else None
 
 
-def _family_page(request: Request, token: str, lang: str, state: str, error: str = "", status: int = 200):
+def _family_page(
+    request: Request, token: str, lang: str, state: str, error: str = "", status: int = 200, langs=None
+):
     ctx = {
         "state": state,
         "token": token,
@@ -1004,6 +1020,7 @@ def _family_page(request: Request, token: str, lang: str, state: str, error: str
         "ui": views.UI[lang],
         "error": error,
         "mode": "family",
+        "langs": langs or ("en", lang),
     }
     return templates.TemplateResponse(request, "family_gate.html", ctx, status_code=status)
 
@@ -1013,16 +1030,17 @@ def _family_open(request: Request, token: str) -> bool:
 
 
 @app.get("/f/{token}", response_class=HTMLResponse)
-def family(request: Request, token: str, lang: str = "hi"):
-    """The family's view of the approved sheet (from the QR code). Link-preview robots get an empty page."""
-    lang = _lang(lang)
+def family(request: Request, token: str, lang: str = ""):
+    """The family's view of the approved sheet (from the QR code). Link-preview robots get an empty page.
+    Only the plan's two languages: the patient's (Hindi or Telugu) and English."""
     if share.PREVIEW_BOTS.search(request.headers.get("user-agent", "")):
-        return _family_page(request, token, lang, "bot")
+        return _family_page(request, token, _lang(lang or "hi"), "bot")
     sid = _family_sid(token)
     if sid is None:
-        return _family_page(request, token, lang, "gone", status=404)
+        return _family_page(request, token, _lang(lang or "hi"), "gone", status=404)
+    lang = _plan_lang(sid, lang)
     if not _family_open(request, token):
-        return _family_page(request, token, lang, "gate")
+        return _family_page(request, token, lang, "gate", langs=("en", pref_lang(sid)))
     res, ctx = _sheet_ctx(sid, lang, "family")
     ctx["token"] = token
     ctx["speech_text"] = ""  # a family link plays the ElevenLabs voice only, never the phone's own voice
@@ -1034,12 +1052,13 @@ def family(request: Request, token: str, lang: str = "hi"):
 @app.post("/f/{token}/unlock")
 async def family_unlock(request: Request, token: str):
     form = await request.form()
-    lang = _lang(form.get("lang"))
-    if _family_sid(token) is None:
-        return _family_page(request, token, lang, "gone", status=404)
+    sid = _family_sid(token)
+    if sid is None:
+        return _family_page(request, token, _lang(form.get("lang") or "hi"), "gone", status=404)
+    lang = _plan_lang(sid, form.get("lang"))
     why = share.check_code(token, str(form.get("code", "")).strip())
     if why:
-        return _family_page(request, token, lang, "gate", error=why, status=403)
+        return _family_page(request, token, lang, "gate", error=why, status=403, langs=("en", pref_lang(sid)))
     r = RedirectResponse(f"/f/{token}?lang={lang}", status_code=303)
     r.set_cookie(
         share.cookie_name(token),
@@ -1053,12 +1072,12 @@ async def family_unlock(request: Request, token: str):
 
 
 @app.get("/f/{token}/audio")
-def family_audio(request: Request, token: str, lang: str = "hi"):
+def family_audio(request: Request, token: str, lang: str = ""):
     """The ElevenLabs audio, after the family typed the family PIN (discharge day and month)."""
-    lang = _lang(lang)
     sid = _family_sid(token)
     if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
+    lang = _plan_lang(sid, lang)
     found = _audio_file(_result(sid), lang, cloud_only=True)
     if not found:
         raise HTTPException(status_code=404)
@@ -1067,20 +1086,20 @@ def family_audio(request: Request, token: str, lang: str = "hi"):
 
 
 @app.get("/f/{token}/offline")
-def family_offline(request: Request, token: str, lang: str = "hi"):
-    lang = _lang(lang)
+def family_offline(request: Request, token: str, lang: str = ""):
     sid = _family_sid(token)
     if sid is None or not _family_open(request, token):
         raise HTTPException(status_code=404)
+    lang = _plan_lang(sid, lang)
     return _offline_response(request, sid, lang)
 
 
 @app.get("/week/{sid}", response_class=HTMLResponse)
 def week(request: Request, sid: str, lang: str = ""):
-    lang = _lang(lang or pref_lang(sid))
+    lang = _plan_lang(sid, lang)
     res = _result(sid)
     ctx = views.week_model(res, lang)
-    ctx.update({"sid": sid, "approved": is_approved(sid)})
+    ctx.update({"sid": sid, "approved": is_approved(sid), "langs": ("en", pref_lang(sid))})
     return templates.TemplateResponse(request, "week.html", ctx)
 
 

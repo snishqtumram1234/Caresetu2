@@ -208,8 +208,9 @@ this computer: no sign-in page and no approval PIN. Staff sign-in starts as soon
 (or with `CARESETU_DEMO=0`, which opens `/setup` to make the first admin account).
 
 **The flow (with staff accounts).** 1 **Sign in** (always the first page) → 2 **Upload** the summary (PDF, TXT, MD or JSON, or paste the
-text) and choose the patient's language (English by default, Hindi or Telugu) → 3 **Review and approve** with your
-own PIN → 4 the **fridge sheet**, week timetable and voice in that language.
+text) and choose the patient's language: Hindi (default) or Telugu; English is always included → 3 **Review and
+approve** with your own PIN → 4 the **fridge sheet**, week timetable and voice in that language and in English only
+(no third language is made, so no ElevenLabs credits are spent on it).
 
 **Staff accounts (made by the admin).** Each doctor or nurse has a username and password to sign in, and their
 own approval PIN (4 to 8 digits).
@@ -254,7 +255,7 @@ voice or the offline one.
 the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approvals and reviewer Hindi to
 `outputs/demo_backup/` (nothing is deleted), so every plan starts locked again.
 
-1. **Upload a summary** and choose the patient's language (English, Hindi or Telugu).
+1. **Upload a summary** and choose the patient's language: Hindi or Telugu. English is always included.
 2. **Review.** The source and the plan are shown side by side. Every flag says what the engine was unsure of and
    why. If the offline translator made any Hindi line, a box lists each one next to its English, in an edit
    box: a wrong line is corrected there. A Hindi line still in English can be translated by the reviewer once.
@@ -268,7 +269,7 @@ the app and run `python FULL_CODE/scripts/demo_reset.py`. It moves saved approva
    Approvals are kept in `outputs/approvals.json`, tied to a fingerprint of the summary text. Every approval,
    edit, Hindi correction and refused PIN is appended to `outputs/approvals_log.jsonl`; a PIN is never
    written there. A change to the Hindi withdraws the approval: the plan must be approved again.
-4. **Print.** The fridge sheet unlocks in English, Hindi or Telugu: warning signs, medicines, stops, visits, and the
+4. **Print.** The fridge sheet unlocks in English and the patient's language (Hindi or Telugu): warning signs, medicines, stops, visits, and the
    hospital's emergency phone number when the summary gives one. "Print / Save as PDF" prints page 1 (the
    sheet) and a back page with the home advice; "Print the 1-page sheet only" leaves the back page out.
    "Listen" reads the plan aloud with the browser's own voice; if the computer has no Hindi voice, the page

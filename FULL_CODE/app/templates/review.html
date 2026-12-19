@@ -43,7 +43,7 @@
       <span class="stamp">✔ Approved</span>
       {% set names = {'en': 'English', 'hi': 'Hindi', 'te': 'Telugu'} %}
       <a class="btn" href="/sheet/{{ sid }}?lang={{ pref }}">Fridge sheet ({{ names[pref] }}, the patient's language)</a>
-      {% for lg in ('en', 'hi', 'te') if lg != pref and (lg != 'te' or telugu_on()) %}<a class="btn sec" href="/sheet/{{ sid }}?lang={{ lg }}">{{ names[lg] }}</a>{% endfor %}
+      <a class="btn sec" href="/sheet/{{ sid }}?lang=en">English</a>
       <a class="btn sec" href="/week/{{ sid }}?lang={{ pref }}">Week timetable</a>
     </div>
     {% endif %}

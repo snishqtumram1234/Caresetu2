@@ -54,9 +54,9 @@ def test_index_is_the_upload_page(client):
     assert r.status_code == 200 and "Upload a discharge summary" in r.text
     assert 'action="/upload"' in r.text and 'enctype="multipart/form-data"' in r.text
     assert 'accept=".pdf,.txt,.md,.json"' in r.text
-    assert (
-        'value="en" checked' in r.text and 'value="hi"' in r.text and 'value="te"' in r.text
-    )  # English first
+    # English is always included (not a choice); the patient's language is Hindi (default) or Telugu
+    assert 'value="en"' not in r.text and "always included" in r.text
+    assert 'value="hi" checked' in r.text and 'value="te"' in r.text
 
 
 def test_review_shows_medicines_and_source(client):
